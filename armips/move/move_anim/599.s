@@ -20,6 +20,7 @@ a010_599:
     // Spawns Emitter 2 (The Spikes)
     addparticle 0, 2, 17
     cmd37 6, 2, 0, 2, 26, 0, 0, "NAN", "NAN"
+    repeatse 1926, -117, 2, 8
     
     // Restore normal sprite presentation state
     wait 35

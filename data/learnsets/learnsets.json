@@ -115031,6 +115031,7 @@
     ],
     "MachineMoves": [
       "MOVE_ATTRACT",
+      "MOVE_BODY_PRESS",
       "MOVE_CALM_MIND",
       "MOVE_DARK_PULSE",
       "MOVE_DOUBLE_TEAM",

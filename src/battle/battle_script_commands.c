@@ -1,6 +1,7 @@
-#include "types.h"
-#include "battle.h"
 #include "config.h"
+#include "debug.h"
+#include "types.h"
+
 #include "constants/ability.h"
 #include "constants/battle_message_constants.h"
 #include "constants/battle_script_constants.h"
@@ -10,14 +11,16 @@
 #include "constants/move_effects.h"
 #include "constants/moves.h"
 #include "constants/species.h"
-#include "constants/weather_numbers.h"
 #include "constants/system_control.h"
-#include "debug.h"
+#include "constants/weather_numbers.h"
+
+#include "battle.h"
 #include "mega.h"
 #include "message.h"
 #include "nitro.h"
 #include "overlay.h"
 #include "pokemon.h"
+#include "q412.h"
 #include "save.h"
 #include "system.h"
 #include "window.h"
@@ -54,7 +57,7 @@ BOOL btl_scr_cmd_27_shouldgetexp(void *bw, struct BattleStruct *sp);
 void Task_DistributeExp_Extend(void *arg0, void *work);
 BOOL Task_DistributeExp_capture_experience(void *arg0, void *work, u32 get_client_no);
 BOOL btl_scr_cmd_33_statbuffchange(void *bw, struct BattleStruct *sp);
-BOOL btl_scr_cmd_54_ohko_move_handle(void *bw, struct BattleStruct *sp);
+BOOL btl_scr_cmd_54_ohko_move_handle(void *bw UNUSED, struct BattleStruct *sp);
 BOOL btl_scr_cmd_5f_trysleeptalk(void *bw, struct BattleStruct *sp);
 BOOL btl_scr_cmd_6f_fury_cutter_damage_calc(void *bw, struct BattleStruct *sp);
 BOOL btl_scr_cmd_7c_beat_up_hit_count(void *bw, struct BattleStruct *sp);
@@ -106,8 +109,8 @@ BOOL btl_scr_cmd_107_clearauroraveil(void *bsys, struct BattleStruct *ctx);
 BOOL btl_scr_cmd_108_strengthsapcalc(void *bw, struct BattleStruct *sp);
 BOOL btl_scr_cmd_109_checktargetispartner(void *bw, struct BattleStruct *sp);
 BOOL btl_scr_cmd_10A_clearsmog(void *bsys UNUSED, struct BattleStruct *ctx);
-BOOL btl_scr_cmd_10B_ifthirdtype(void* bw, struct BattleStruct* sp);
-BOOL btl_scr_cmd_10C_ifterastallized(void* bw, struct BattleStruct* sp);
+BOOL btl_scr_cmd_10B_ifthirdtype(void *bw, struct BattleStruct *sp);
+BOOL btl_scr_cmd_10C_ifterastallized(void *bw, struct BattleStruct *sp);
 BOOL btl_scr_cmd_10D_HandleRoost(void *bsys UNUSED, struct BattleStruct *ctx);
 BOOL btl_scr_cmd_10E_HandleSoak(void *bsys UNUSED, struct BattleStruct *ctx);
 BOOL btl_scr_cmd_10F_HandleMagicPowder(void *bsys UNUSED, struct BattleStruct *ctx);
@@ -122,7 +125,7 @@ BOOL btl_scr_cmd_117_activateparadoxability(void *bsys, struct BattleStruct *ctx
 BOOL btl_scr_cmd_118_resetparadoxability(void *bsys, struct BattleStruct *ctx);
 BOOL btl_scr_cmd_119_SetCurrentMoveDoneSwitchingFlag(void *bsys UNUSED, struct BattleStruct *ctx);
 BOOL btl_scr_cmd_11A_TrySynchronizeStatus(void *bsys, struct BattleStruct *ctx);
-BOOL btl_scr_cmd_11B_TryCureStatusBerry(void *bsys, struct BattleStruct *ctx);
+BOOL btl_scr_cmd_11B_TryEatBerry(void *bsys, struct BattleStruct *ctx);
 BOOL btl_scr_cmd_11C_BatchUpdateHealthBar(void *bsys, struct BattleStruct *ctx);
 BOOL btl_scr_cmd_11D_BatchUpdateHealthBarValue(void *bsys, struct BattleStruct *ctx);
 BOOL btl_scr_cmd_11E_BatchFollowupMessage(void *bsys UNUSED, struct BattleStruct *ctx);
@@ -132,6 +135,15 @@ BOOL btl_scr_cmd_121_IsPursuitActive(void *bsys, struct BattleStruct *ctx);
 BOOL btl_scr_cmd_122_GoBackToBeforeMove(void *bsys UNUSED, struct BattleStruct *ctx);
 BOOL btl_scr_cmd_123_MakeTotem(void *bsys, struct BattleStruct *ctx);
 BOOL btl_scr_cmd_124_GetMonByCottonDownOrder(void *bsys UNUSED, struct BattleStruct *ctx);
+BOOL btl_scr_cmd_125_TryActivateZeroToHero(void *bsys, struct BattleStruct *ctx);
+BOOL btl_scr_cmd_126_TryHealingWish(void *bsys UNUSED, struct BattleStruct *ctx);
+BOOL btl_scr_cmd_127_ActivateHealingWish(void *bsys UNUSED, struct BattleStruct *ctx);
+BOOL btl_scr_cmd_128_IsFieldCondition2On(void *bsys UNUSED, struct BattleStruct *ctx);
+BOOL btl_scr_cmd_129_SetFieldCondition2(void *bsys UNUSED, struct BattleStruct *ctx);
+BOOL btl_scr_cmd_12A_GoToIfMoveConditionFlagSet(void *bsys, struct BattleStruct *ctx);
+BOOL btl_scr_cmd_12B_TryActivateReceiver(void *bsys, struct BattleStruct *ctx);
+BOOL btl_scr_cmd_12C_TryActivateEmergencyExit(void *bsys, struct BattleStruct *ctx);
+BOOL btl_scr_cmd_12D_TryClearUnnerve(void *bsys, struct BattleStruct *ctx);
 BOOL BtlCmd_GoToMoveScript(struct BattleSystem *bsys, struct BattleStruct *ctx);
 BOOL BtlCmd_WeatherHPRecovery(void *bw, struct BattleStruct *sp);
 BOOL BtlCmd_CalcWeatherBallParams(void *bw, struct BattleStruct *sp);
@@ -459,7 +471,7 @@ const u8 *BattleScrCmdNames[] = {
     "ResetParadoxAbility",
     "SetCurrentMoveDoneSwitchingFlag",
     "TrySynchronizeStatus",
-    "TryCureStatusBerry",
+    "TryEatBerry",
     "BatchUpdateHealthBar",
     "BatchUpdateHealthBarValue",
     "BatchFollowupMessage",
@@ -469,6 +481,15 @@ const u8 *BattleScrCmdNames[] = {
     "GoBackToBeforeMove",
     "MakeTotem",
     "GetMonByCottonDownOrder",
+    "TryActivateZeroToHero",
+    "TryHealingWish",
+    "ActivateHealingWish",
+    "IsFieldCondition2On",
+    "SetFieldCondition2",
+    "GoToIfMoveConditionFlagSet",
+    "TryActivateReceiver",
+    "TryActivateEmergencyExit",
+    "TryClearUnnerve",
     // "YourCustomCommand",
 };
 
@@ -476,7 +497,7 @@ u32 cmdAddress = 0;
 #pragma GCC diagnostic pop
 #endif // DEBUG_BATTLE_SCRIPT_COMMANDS
 
-#define BASE_ENGINE_BTL_SCR_CMDS_MAX 0x11D
+#define BASE_ENGINE_BTL_SCR_CMDS_MAX 0x12D
 
 // clang-format off
 const btl_scr_cmd_func NewBattleScriptCmdTable[] = {
@@ -538,7 +559,7 @@ const btl_scr_cmd_func NewBattleScriptCmdTable[] = {
     [0x118 - START_OF_NEW_BTL_SCR_CMDS] = btl_scr_cmd_118_resetparadoxability,
     [0x119 - START_OF_NEW_BTL_SCR_CMDS] = btl_scr_cmd_119_SetCurrentMoveDoneSwitchingFlag,
     [0x11A - START_OF_NEW_BTL_SCR_CMDS] = btl_scr_cmd_11A_TrySynchronizeStatus,
-    [0x11B - START_OF_NEW_BTL_SCR_CMDS] = btl_scr_cmd_11B_TryCureStatusBerry,
+    [0x11B - START_OF_NEW_BTL_SCR_CMDS] = btl_scr_cmd_11B_TryEatBerry,
     [0x11C - START_OF_NEW_BTL_SCR_CMDS] = btl_scr_cmd_11C_BatchUpdateHealthBar,
     [0x11D - START_OF_NEW_BTL_SCR_CMDS] = btl_scr_cmd_11D_BatchUpdateHealthBarValue,
     [0x11E - START_OF_NEW_BTL_SCR_CMDS] = btl_scr_cmd_11E_BatchFollowupMessage,
@@ -548,6 +569,15 @@ const btl_scr_cmd_func NewBattleScriptCmdTable[] = {
     [0x122 - START_OF_NEW_BTL_SCR_CMDS] = btl_scr_cmd_122_GoBackToBeforeMove,
     [0x123 - START_OF_NEW_BTL_SCR_CMDS] = btl_scr_cmd_123_MakeTotem,
     [0x124 - START_OF_NEW_BTL_SCR_CMDS] = btl_scr_cmd_124_GetMonByCottonDownOrder,
+    [0x125 - START_OF_NEW_BTL_SCR_CMDS] = btl_scr_cmd_125_TryActivateZeroToHero,
+    [0x126 - START_OF_NEW_BTL_SCR_CMDS] = btl_scr_cmd_126_TryHealingWish,
+    [0x127 - START_OF_NEW_BTL_SCR_CMDS] = btl_scr_cmd_127_ActivateHealingWish,
+    [0x128 - START_OF_NEW_BTL_SCR_CMDS] = btl_scr_cmd_128_IsFieldCondition2On,
+    [0x129 - START_OF_NEW_BTL_SCR_CMDS] = btl_scr_cmd_129_SetFieldCondition2,
+    [0x12A - START_OF_NEW_BTL_SCR_CMDS] = btl_scr_cmd_12A_GoToIfMoveConditionFlagSet,
+    [0x12B - START_OF_NEW_BTL_SCR_CMDS] = btl_scr_cmd_12B_TryActivateReceiver,
+    [0x12C - START_OF_NEW_BTL_SCR_CMDS] = btl_scr_cmd_12C_TryActivateEmergencyExit,
+    [0x12D - START_OF_NEW_BTL_SCR_CMDS] = btl_scr_cmd_12D_TryClearUnnerve,
     // [BASE_ENGINE_BTL_SCR_CMDS_MAX - START_OF_NEW_BTL_SCR_CMDS + 1] = btl_scr_cmd_custom_01_your_custom_command,
 };
 
@@ -655,6 +685,20 @@ void LONG_CALL PushAndLoadBattleScript(struct BattleStruct *sp, int kind, int in
                                                                                                                                            : "effect ",
         index);
 #endif
+}
+
+BOOL LONG_CALL PopBattleScript(struct BattleStruct *sp)
+{
+    if (sp->push_count) {
+        sp->push_count--;
+#ifdef DEBUG_BATTLE_SCRIPT_COMMANDS
+        debug_printf("\n=================\Popping script index %d...\n\n", sp->push_count);
+#endif
+        LoadBattleSubSeqScript(sp, sp->push_skill_arc_kind[sp->push_count], sp->push_skill_arc_index[sp->push_count]);
+        sp->skill_seq_no = sp->push_skill_seq_no[sp->push_count];
+        return FALSE;
+    }
+    return TRUE;
 }
 
 /**
@@ -1598,8 +1642,9 @@ BOOL Task_DistributeExp_capture_experience(void *arg0, void *work, u32 get_clien
 BOOL btl_scr_cmd_33_statbuffchange(void *bw, struct BattleStruct *sp)
 {
     u32 ovyId, offset;
-    BOOL(*internalFunc)
-    (void *bw, struct BattleStruct *sp);
+    // clang-format off
+    BOOL (*internalFunc)(void *bw, struct BattleStruct *sp);
+    // clang-format on
 
     ovyId = OVERLAY_BTL_SCR_CMD_33_STATBUFFCHANGE;
     offset = 0x023C0400 | 1;
@@ -1618,54 +1663,11 @@ BOOL btl_scr_cmd_33_statbuffchange(void *bw, struct BattleStruct *sp)
  *  @param sp global battle structure
  *  @return FALSE
  */
-BOOL btl_scr_cmd_54_ohko_move_handle(void *bw, struct BattleStruct *sp)
+BOOL btl_scr_cmd_54_ohko_move_handle(void *bw UNUSED, struct BattleStruct *sp)
 {
-    u16 hit;
     IncrementBattleScriptPtr(sp, 1);
-
-    sp->server_status_flag |= SERVER_STATUS_FLAG_OTHER_ACCURACY_CALC;
-
-    if (MoldBreakerAbilityCheck(sp, sp->attack_client, sp->defence_client, ABILITY_STURDY) == TRUE) {
-        sp->waza_status_flag |= MOVE_STATUS_STURDY;
-    } else {
-        if (((sp->battlemon[sp->defence_client].effect_of_moves & MOVE_EFFECT_FLAG_LOCK_ON) == 0)
-            && (GetBattlerAbility(sp, sp->attack_client) != ABILITY_NO_GUARD)
-            && (GetBattlerAbility(sp, sp->defence_client) != ABILITY_NO_GUARD)) {
-            hit = sp->moveTbl[sp->current_move_index].accuracy + (sp->battlemon[sp->attack_client].level - sp->battlemon[sp->defence_client].level);
-            if (((BattleRand(bw) % 100) < hit)
-                && (sp->battlemon[sp->attack_client].level >= sp->battlemon[sp->defence_client].level)) {
-                hit = 1;
-            } else {
-                hit = 0;
-            }
-        } else {
-            if ((((sp->battlemon[sp->defence_client].moveeffect.battlerIdLockOn == sp->attack_client) && (sp->battlemon[sp->defence_client].effect_of_moves & MOVE_EFFECT_FLAG_LOCK_ON))
-                    || (GetBattlerAbility(sp, sp->attack_client) == ABILITY_NO_GUARD)
-                    || (GetBattlerAbility(sp, sp->defence_client) == ABILITY_NO_GUARD))
-                && (sp->battlemon[sp->attack_client].level >= sp->battlemon[sp->defence_client].level)) {
-                hit = 1;
-            } else {
-                hit = sp->moveTbl[sp->current_move_index].accuracy + (sp->battlemon[sp->attack_client].level - sp->battlemon[sp->defence_client].level);
-                if (((BattleRand(bw) % 100) < hit)
-                    && (sp->battlemon[sp->attack_client].level >= sp->battlemon[sp->defence_client].level)) {
-                    hit = 1;
-                } else {
-                    hit = 0;
-                }
-            }
-            sp->waza_status_flag |= MOVE_STATUS_BYPASSED_ACCURACY;
-        }
-        if (hit) {
-            sp->damage = sp->battlemon[sp->defence_client].hp * -1;
-            sp->waza_status_flag |= MOVE_STATUS_ONE_HIT_KO;
-        } else {
-            if (sp->battlemon[sp->attack_client].level >= sp->battlemon[sp->defence_client].level) {
-                sp->waza_status_flag |= FLAG_CONTACT;
-            } else {
-                sp->waza_status_flag |= MOVE_STATUS_ONE_HIT_KO_FAILED;
-            }
-        }
-    }
+    sp->damage = sp->battlemon[sp->defence_client].hp * -1;
+    sp->waza_status_flag |= MOVE_STATUS_ONE_HIT_KO;
 
     return FALSE;
 }
@@ -1844,27 +1846,23 @@ BOOL btl_scr_cmd_87_tryknockoff(void *bw UNUSED, struct BattleStruct *sp)
 {
     IncrementBattleScriptPtr(sp, 1);
 
-    u32 adrs = read_battle_script_param(sp);
-    // u32 side = IsClientEnemy(bw, sp->defence_client);
-    u32 item = sp->battlemon[sp->defence_client].item;
+    u32 stickyHold = read_battle_script_param(sp);
 
     // sticky hold and substitute will keep the mon's held item, but the damage boost will still apply
     // If the Pokémon is knocked out by the attack, Sticky Hold does not protect the held item.
-    if (sp->battlemon[sp->defence_client].item && MoldBreakerAbilityCheck(sp, sp->attack_client, sp->defence_client, ABILITY_STICKY_HOLD) == TRUE && sp->battlemon[sp->defence_client].hp) {
+    if (MoldBreakerAbilityCheck(sp, sp->attack_client, sp->defence_client, ABILITY_STICKY_HOLD) == TRUE && sp->battlemon[sp->defence_client].hp) {
         sp->mp.id = BATTLE_MSG_ITEM_CANNOT_BE_REMOVED;
         sp->mp.tag = TAG_NICKNAME;
         sp->mp.param[0] = CreateNicknameTag(sp, sp->defence_client);
-    } else if (CanKnockOffApply(sp, sp->attack_client, sp->defence_client)) {
+        IncrementBattleScriptPtr(sp, stickyHold);
+    } else {
         sp->mp.id = BATTLE_MSG_MON_KNOCKED_OFF_ITEM;
         sp->mp.tag = TAG_NICKNAME_NICKNAME_ITEM;
         sp->mp.param[0] = CreateNicknameTag(sp, sp->attack_client);
         sp->mp.param[1] = CreateNicknameTag(sp, sp->defence_client);
-        sp->mp.param[2] = item;
+        sp->mp.param[2] = sp->battlemon[sp->defence_client].item;
         sp->battlemon[sp->defence_client].item = 0;
-        // update:  no longer render further items unusable--just set the item to 0 here
-        // sp->scw[side].knockoff_item |= No2Bit(sp->sel_mons_no[sp->defence_client]);
-    } else {
-        IncrementBattleScriptPtr(sp, adrs);
+        sp->battlemon[sp->defence_client].moveeffect.knockOffFlag = TRUE;
     }
 
     return FALSE;
@@ -1982,27 +1980,6 @@ BOOL btl_scr_cmd_d0_checkshouldleavewith1hp(void *bw, struct BattleStruct *sp)
     return FALSE;
 }
 
-BOOL CheckStatusRecoverFromAbilityOnSwitchWrapper(struct BattleStruct *ctx, int ability, int status)
-{
-    switch (ability) {
-    case ABILITY_PASTEL_VEIL:
-        if (status & STATUS_POISON_ALL) {
-            return TRUE;
-        }
-        break;
-    case ABILITY_THERMAL_EXCHANGE:
-    case ABILITY_WATER_BUBBLE:
-        if (status & STATUS_BURN) {
-            return TRUE;
-        }
-        break;
-    default:
-        break;
-    }
-
-    return CheckStatusRecoverFromAbilityOnSwitch(ctx, ability, status);
-}
-
 /**
  *  @brief script command to handle natural cure.  expanded for meloetta/regenerator
  *
@@ -2012,7 +1989,7 @@ BOOL CheckStatusRecoverFromAbilityOnSwitchWrapper(struct BattleStruct *ctx, int 
  */
 BOOL BtlCmd_TryRestoreStatusOnSwitch(struct BattleSystem *bw, struct BattleStruct *sp)
 {
-    int side, client_no, address, ability, condition;
+    int side, client_no, address, condition;
     struct PartyPokemon *pp;
 
     IncrementBattleScriptPtr(sp, 1);
@@ -2022,7 +1999,6 @@ BOOL BtlCmd_TryRestoreStatusOnSwitch(struct BattleSystem *bw, struct BattleStruc
     client_no = GrabClientFromBattleScriptParam(bw, sp, side);
     if ((sp->battlemon[client_no].hp) && (sp->sel_mons_no[client_no] != 6)) {
         pp = BattleWorkPokemonParamGet(bw, client_no, sp->sel_mons_no[client_no]);
-        ability = GetMonData(pp, MON_DATA_ABILITY, NULL);
         condition = GetMonData(pp, MON_DATA_STATUS, NULL);
 
         // handle meloetta pirouette form changing back to normal when switched out
@@ -2030,18 +2006,20 @@ BOOL BtlCmd_TryRestoreStatusOnSwitch(struct BattleSystem *bw, struct BattleStruc
             && (sp->battlemon[client_no].form_no != 0)) {
             u32 form_no = 0;
             sp->battlemon[client_no].form_no = form_no;
-            BattleFormChange(sp->battlerIdTemp, sp->battlemon[sp->battlerIdTemp].form_no, bw, sp, 1);
+            BattleFormChange(client_no, sp->battlemon[client_no].form_no, bw, sp, 1);
             SetMonData(pp, MON_DATA_FORM, (u8 *)&form_no);
         }
 
-        // natural cure is checked for here but handled by SwitchAbilityStatusRecoverCheck/the battle scripts this command is used in
-        if ((sp->battlemon[client_no].ability != ABILITY_NATURAL_CURE)
-            && (CheckStatusRecoverFromAbilityOnSwitchWrapper(sp, ability, condition) == FALSE)) {
+        // can be suppressed
+        int battlerAbility = GetBattlerAbility(sp, client_no);
+        if ((battlerAbility != ABILITY_NATURAL_CURE)
+            && (CheckStatusRecoverFromAbilityOnSwitchWrapper(sp, battlerAbility, condition) == FALSE)) {
             IncrementBattleScriptPtr(sp, address);
         }
 
-        // handle regenerator--mon restores 1/3 hp on switch
-        if (ability == ABILITY_REGENERATOR) // switching mon ability is regenerator--not affected by gastro acid or etc
+        // https://github.com/rh-hideout/pokeemerald-expansion/blob/master/src/battle_util.c#L4923
+        //  handle regenerator--mon restores 1/3 hp on switch
+        if (battlerAbility == ABILITY_REGENERATOR) // can be suppressed
         {
             int hp = GetMonData(pp, MON_DATA_HP, NULL), hpmax = GetMonData(pp, MON_DATA_MAXHP, NULL);
 
@@ -2232,12 +2210,13 @@ BOOL LONG_CALL IsClientGrounded(struct BattleStruct *sp, u32 client_no)
     u8 holdeffect = HeldItemHoldEffectGet(sp, client_no);
 
     if ((sp->battlemon[client_no].ability != ABILITY_LEVITATE
-        && sp->battlemon[client_no].ability != ABILITY_EELEVATE
-        && holdeffect != HOLD_EFFECT_UNGROUND_DESTROYED_ON_HIT // not holding Air Balloon
+            && sp->battlemon[client_no].ability != ABILITY_EELEVATE
+            && holdeffect != HOLD_EFFECT_UNGROUND_DESTROYED_ON_HIT // not holding Air Balloon
             && (sp->battlemon[client_no].moveeffect.magnetRiseTurns) == 0 && !HasType(sp, client_no, TYPE_FLYING))
         || (holdeffect == HOLD_EFFECT_SPEED_DOWN_GROUNDED // holding Iron Ball
             || (sp->battlemon[client_no].effect_of_moves & MOVE_EFFECT_FLAG_INGRAIN) // is Ingrained
-            || (sp->field_condition & FIELD_CONDITION_GRAVITY))) {
+            || (sp->field_condition & FIELD_CONDITION_GRAVITY)
+            || (sp->moveConditionsFlags[client_no].grounded == TRUE))) {
         // not in a semi-vulnerable state
         if ((sp->battlemon[client_no].effect_of_moves & (MOVE_EFFECT_FLAG_FLY | MOVE_EFFECT_FLAG_DIG | MOVE_EFFECT_FLAG_DIVE | MOVE_EFFECT_FLAG_PHANTOM_FORCE)) == 0) {
             return TRUE;
@@ -2265,7 +2244,8 @@ BOOL LONG_CALL MoldBreakerIsClientGrounded(struct BattleStruct *sp, u32 attacker
             && (sp->battlemon[defender].moveeffect.magnetRiseTurns) == 0 && !HasType(sp, defender, TYPE_FLYING))
         || (holdeffect == HOLD_EFFECT_SPEED_DOWN_GROUNDED // holding Iron Ball
             || (sp->battlemon[defender].effect_of_moves & MOVE_EFFECT_FLAG_INGRAIN) // is Ingrained
-            || (sp->field_condition & FIELD_CONDITION_GRAVITY))) {
+            || (sp->field_condition & FIELD_CONDITION_GRAVITY)
+            || (sp->moveConditionsFlags[defender].grounded == TRUE))) {
         // not in a semi-vulnerable state
         if ((sp->battlemon[defender].effect_of_moves & (MOVE_EFFECT_FLAG_FLY | MOVE_EFFECT_FLAG_DIG | MOVE_EFFECT_FLAG_DIVE | MOVE_EFFECT_FLAG_PHANTOM_FORCE)) == 0) {
             return TRUE;
@@ -2850,16 +2830,22 @@ BOOL btl_scr_cmd_FD_trymegaorultraburstduringpursuit(void *bw, struct BattleStru
     int failAddress = read_battle_script_param(sp);
     sp->temp_work = 0;
 
-    if (newBS.needMega[sp->attack_client] == MEGA_NEED && sp->battlemon[sp->attack_client].hp) {
-        if (BattleTypeGet(bw) & BATTLE_TYPE_MULTI) {
-            if (sp->attack_client == 0 || (sp->attack_client == 2 && sp->battlemon[sp->attack_client].id_no == sp->battlemon[0].id_no)) {
-                newBS.PlayerMegaed = TRUE;
-            }
-        } else if (sp->attack_client == 0 || sp->attack_client == 2) {
+    if (newBS.needMega[sp->attack_client] == MEGA_NEED && newBS.SideMega[sp->attack_client] != TRUE && sp->battlemon[sp->attack_client].hp) {
+        newBS.SideMega[sp->attack_client] = TRUE;
+        if (sp->attack_client == 0) {
             newBS.PlayerMegaed = TRUE;
         }
 
-        sp->battlemon[sp->attack_client].form_no = GrabMegaTargetForm(sp->battlemon[sp->attack_client].species, sp->battlemon[sp->attack_client].item);
+        if (!DoesSideHave2Battlers(bw, sp->attack_client)) {
+            if (sp->attack_client == 0 || sp->attack_client == 2) {
+                newBS.PlayerMegaed = TRUE;
+            }
+            int ally = BATTLER_ALLY(sp->attack_client);
+            newBS.SideMega[ally] = TRUE;
+        }
+
+        int form = sp->battlemon[sp->attack_client].form_no;
+        sp->battlemon[sp->attack_client].form_no = GrabMegaTargetForm(sp->battlemon[sp->attack_client].species, sp->battlemon[sp->attack_client].item, form);
         BattleFormChange(sp->attack_client, sp->battlemon[sp->attack_client].form_no, bw, sp, TRUE);
 
         newBS.needMega[sp->attack_client] = MEGA_NO_NEED;
@@ -3164,6 +3150,72 @@ BOOL btl_scr_cmd_102_removeentryhazardfromqueue(void *bsys UNUSED, struct Battle
     return FALSE;
 }
 
+BOOL BtlCmd_CheckSpikes(void *bw, struct BattleStruct *ctx)
+{
+    IncrementBattleScriptPtr(ctx, 1);
+
+    int category = read_battle_script_param(ctx);
+    int adrs = read_battle_script_param(ctx);
+
+    int battlerId = GrabClientFromBattleScriptParam(bw, ctx, category);
+    int fieldSide = (1 & battlerId);
+
+    if (ctx->scw[fieldSide].spikesLayers && IsBattlerOnField(ctx, battlerId)) {
+        ctx->hp_calc_work = (5 - ctx->scw[fieldSide].spikesLayers) * 2;
+        ctx->hp_calc_work = BattleDamageDivide(ctx->battlemon[battlerId].maxhp * -1, ctx->hp_calc_work);
+    } else {
+        IncrementBattleScriptPtr(ctx, adrs);
+    }
+
+    return FALSE;
+}
+
+BOOL BtlCmd_CheckStealthRock(void *bw, struct BattleStruct *ctx)
+{
+    IncrementBattleScriptPtr(ctx, 1);
+
+    int category = read_battle_script_param(ctx);
+    int adrs = read_battle_script_param(ctx);
+
+    int battlerId = GrabClientFromBattleScriptParam(bw, ctx, category);
+    int fieldSide = (1 & battlerId);
+
+    // TODO deal with terra
+    int type1 = GetBattlerVar(ctx, battlerId, BMON_DATA_TYPE_1, NULL);
+    int type2 = GetBattlerVar(ctx, battlerId, BMON_DATA_TYPE_2, NULL);
+
+    if (ctx->side_condition[fieldSide] & SIDE_STATUS_STEALTH_ROCK && IsBattlerOnField(ctx, battlerId)) {
+        switch (CalculateTypeEffectiveness(TYPE_ROCK, type1, type2)) {
+        case 160:
+            ctx->hp_calc_work = 2;
+            break;
+        case 80:
+            ctx->hp_calc_work = 4;
+            break;
+        case 40:
+            ctx->hp_calc_work = 8;
+            break;
+        case 20:
+            ctx->hp_calc_work = 16;
+            break;
+        case 10:
+            ctx->hp_calc_work = 32;
+            break;
+        case 0:
+            IncrementBattleScriptPtr(ctx, adrs);
+            return FALSE;
+        default:
+            GF_ASSERT(FALSE);
+            break;
+        }
+        ctx->hp_calc_work = BattleDamageDivide(ctx->battlemon[battlerId].maxhp * -1, ctx->hp_calc_work);
+    } else {
+        IncrementBattleScriptPtr(ctx, adrs);
+    }
+
+    return FALSE;
+}
+
 BOOL btl_scr_cmd_103_checkprotectcontactmoves(void *bsys UNUSED, struct BattleStruct *ctx)
 {
     IncrementBattleScriptPtr(ctx, 1);
@@ -3177,6 +3229,7 @@ BOOL btl_scr_cmd_103_checkprotectcontactmoves(void *bsys UNUSED, struct BattleSt
             if (ctx->battlemon[ctx->attack_client].states[STAT_ATTACK] > 0) {
                 // King's Shield lowers Attack by two stages in Generation 6 and 7.
                 ctx->addeffect_param = (GEN_LATEST > 7) ? MOVE_SUBSCRIPT_PTR_ATTACK_DOWN_1_STAGE : MOVE_SUBSCRIPT_PTR_ATTACK_DOWN_2_STAGES;
+                ctx->addeffect_type = SIDE_EFFECT_TYPE_CONTACT_PROTECTED;
                 ctx->state_client = ctx->attack_client;
                 SkillSequenceGosub(ctx, ARC_BATTLE_SUB_SEQ, BATTLE_SUBSCRIPT_UPDATE_STAT_STAGE);
             }
@@ -3184,13 +3237,14 @@ BOOL btl_scr_cmd_103_checkprotectcontactmoves(void *bsys UNUSED, struct BattleSt
         case MOVE_SPIKY_SHIELD:
             if (GetBattlerAbility(ctx, ctx->attack_client) != ABILITY_MAGIC_GUARD) {
                 ctx->hp_calc_work = BattleDamageDivide(ctx->battlemon[ctx->attack_client].maxhp * -1, 8);
+                ctx->addeffect_type = SIDE_EFFECT_TYPE_CONTACT_PROTECTED;
                 ctx->battlerIdTemp = ctx->attack_client;
                 SkillSequenceGosub(ctx, ARC_BATTLE_SUB_SEQ, BATTLE_SUBSCRIPT_SPIKY_SHIELD);
             }
             break;
         case MOVE_BANEFUL_BUNKER:
             if (ctx->battlemon[ctx->attack_client].condition == 0) {
-                ctx->addeffect_type = ADD_STATUS_MOVE_EFFECT;
+                ctx->addeffect_type = SIDE_EFFECT_TYPE_MOVE_EFFECT;
                 ctx->state_client = ctx->attack_client;
                 // Swap atk client to defender so it checks the protect users ability for Corrosion
                 ctx->attack_client = ctx->defence_client;
@@ -3200,6 +3254,7 @@ BOOL btl_scr_cmd_103_checkprotectcontactmoves(void *bsys UNUSED, struct BattleSt
         case MOVE_OBSTRUCT:
             if (ctx->battlemon[ctx->attack_client].states[STAT_DEFENSE] > 0) {
                 ctx->addeffect_param = MOVE_SUBSCRIPT_PTR_DEFENSE_DOWN_2_STAGES;
+                ctx->addeffect_type = SIDE_EFFECT_TYPE_CONTACT_PROTECTED;
                 ctx->state_client = ctx->attack_client;
                 SkillSequenceGosub(ctx, ARC_BATTLE_SUB_SEQ, BATTLE_SUBSCRIPT_UPDATE_STAT_STAGE);
             }
@@ -3207,13 +3262,14 @@ BOOL btl_scr_cmd_103_checkprotectcontactmoves(void *bsys UNUSED, struct BattleSt
         case MOVE_SILK_TRAP:
             if (ctx->battlemon[ctx->attack_client].states[STAT_SPEED] > 0) {
                 ctx->addeffect_param = MOVE_SUBSCRIPT_PTR_SPEED_DOWN_1_STAGE;
+                ctx->addeffect_type = SIDE_EFFECT_TYPE_CONTACT_PROTECTED;
                 ctx->state_client = ctx->attack_client;
                 SkillSequenceGosub(ctx, ARC_BATTLE_SUB_SEQ, BATTLE_SUBSCRIPT_UPDATE_STAT_STAGE);
             }
             break;
         case MOVE_BURNING_BULWARK:
             if (ctx->battlemon[ctx->attack_client].condition == 0) {
-                ctx->addeffect_type = ADD_STATUS_MOVE_EFFECT;
+                ctx->addeffect_type = SIDE_EFFECT_TYPE_MOVE_EFFECT;
                 ctx->state_client = ctx->attack_client;
                 SkillSequenceGosub(ctx, ARC_BATTLE_SUB_SEQ, BATTLE_SUBSCRIPT_BURN);
             }
@@ -3278,7 +3334,7 @@ BOOL btl_scr_cmd_109_checktargetispartner(void *bw UNUSED, struct BattleStruct *
 }
 
 /**
- *  @brief script command to calculate the amount of HP should a client recover by using Moonlight, Morning Sun, or Synthesis
+ *  @brief script command to calculate the amount of HP should a client recover by using Moonlight, Morning Sun, Synthesis or Shore Up
  *
  *  @param bw battle work structure
  *  @param sp global battle structure
@@ -3288,28 +3344,22 @@ BOOL BtlCmd_WeatherHPRecovery(void *bw, struct BattleStruct *sp)
 {
     IncrementBattleScriptPtr(sp, 1);
 
-    // u8 buf[64];
-    // sprintf(buf, "In BtlCmd_WeatherHPRecovery\n");
-    // debugsyscall(buf);
+    u32 weather = GetWeather(bw, sp, sp->attack_client);
+    u32 modifier = UQ412__0_5;
 
-    int attacker = sp->attack_client;
-    u32 weather = GetWeather(bw, sp, attacker);
-
-    // For Strong Winds, the moves Moonlight, Morning Sun, and Synthesis continue to recover ½ of max HP, as they do in clear weather.
     if (!(weather & FIELD_CONDITION_WEATHER) || (weather & FIELD_CONDITION_STRONG_WINDS)) {
-        // sprintf(buf, "Recover half\n");
-        // debugsyscall(buf);
-        sp->hp_calc_work = sp->battlemon[attacker].maxhp / 2;
-    } else if ((sp->current_move_index != MOVE_SHORE_UP && weather & FIELD_CONDITION_SUN_ALL)
-        || (sp->current_move_index == MOVE_SHORE_UP && weather & FIELD_CONDITION_SANDSTORM_ALL)) {
-        // sprintf(buf, "Recover 2/3\n");
-        // debugsyscall(buf);
-        sp->hp_calc_work = BattleDamageDivide(sp->battlemon[attacker].maxhp * 20, 30);
+        modifier = UQ412__0_5;
+    } else if (sp->current_move_index == MOVE_SHORE_UP) {
+        if (weather & FIELD_CONDITION_SANDSTORM_ALL) {
+            modifier = UQ412__0_6666;
+        }
     } else {
-        // sprintf(buf, "Recover 1/4\n");
-        // debugsyscall(buf);
-        sp->hp_calc_work = BattleDamageDivide(sp->battlemon[attacker].maxhp, 4);
+        if (weather & FIELD_CONDITION_SUN_ALL) {
+            modifier = UQ412__0_6666;
+        }
     }
+
+    sp->hp_calc_work = QMul_RoundDown(sp->battlemon[sp->attack_client].maxhp, modifier);
 
     return FALSE;
 }
@@ -3414,7 +3464,7 @@ BOOL BtlCmd_EndOfTurnWeatherEffect(struct BattleSystem *bsys, struct BattleStruc
             ctx->hp_calc_work = BattleDamageDivide(ctx->battlemon[battlerId].maxhp, 8);
         }
     }
-
+    ctx->battlerIdTemp = battlerId;
     return FALSE;
 }
 
@@ -3429,6 +3479,7 @@ BOOL BtlCmd_TryWish(struct BattleSystem *bsys UNUSED, struct BattleStruct *ctx)
     } else {
         ctx->fcc.wish_count[ctx->attack_client] = 2;
         ctx->fcc.wish_sel_mons[ctx->attack_client] = ctx->sel_mons_no[ctx->attack_client];
+        ctx->fcc.wish_heal_amount[ctx->attack_client] = ctx->battlemon[ctx->attack_client].maxhp / 2; // round down
 
         for (int i = 0; i < CLIENT_MAX * FUTURE_CONDITION_MAX; i++) {
             if (ctx->futureConditionQueue[i].conditionType.futureConditionType == FUTURE_CONDITION_NONE) {
@@ -3694,6 +3745,22 @@ BOOL btl_scr_cmd_FC_trystickyweb(void *bw, struct BattleStruct *sp)
     return FALSE;
 }
 
+BOOL BtlCmd_RemoveItem(void *bsys, struct BattleStruct *ctx)
+{
+    IncrementBattleScriptPtr(ctx, 1);
+
+    int side = read_battle_script_param(ctx);
+    int battlerId = GrabClientFromBattleScriptParam(bsys, ctx, side);
+
+    ctx->recycle_item[battlerId] = ctx->battlemon[battlerId].item;
+    ctx->battlemon[battlerId].item = ITEM_NONE;
+
+    ctx->battlemon[battlerId].moveeffect.knockOffFlag = TRUE;
+
+    CopyBattleMonToPartyMon(bsys, ctx, battlerId);
+
+    return FALSE;
+}
 /**
  *  @brief check if a substitute is up and jump to destination if there is one up
  *
@@ -3737,8 +3804,9 @@ BOOL BtlCmd_CheckSubstitute(void *bsys, struct BattleStruct *ctx)
 u32 CalculateBallShakes(void *bw, struct BattleStruct *sp)
 {
     u32 ovyId, offset, ret;
-    BOOL(*internalFunc)
-    (void *bw, struct BattleStruct *sp);
+    // clang-format off
+    BOOL (*internalFunc)(void *bw, struct BattleStruct *sp);
+    // clang-format on
 
     ovyId = OVERLAY_CALCULATEBALLSHAKES;
     offset = 0x023C0400 | 1;
@@ -3936,12 +4004,12 @@ BOOL BtlCmd_GenerateEndOfBattleItem(struct BattleSystem *bw, struct BattleStruct
  *  @param defender_species the defender species
  *  @return TRUE if the interacting species and items can trick, FALSE otherwise
  */
-BOOL LONG_CALL CanTrickHeldItemManual(u16 attacker_item, u16 attacker_species, u16 defender_item, u16 defender_species)
+BOOL LONG_CALL CanTrickHeldItemManual(u16 attacker_item, u16 attacker_species, u16 defender_item, u16 defender_species, u32 attacker_form, u32 defender_form)
 {
-    return CanItemBeRemovedFromSpecies(attacker_species, attacker_item)
-        && CanItemBeRemovedFromSpecies(attacker_species, defender_item)
-        && CanItemBeRemovedFromSpecies(defender_species, attacker_item)
-        && CanItemBeRemovedFromSpecies(defender_species, defender_item);
+    return CanItemBeRemovedFromSpecies(attacker_species, attacker_item, attacker_form)
+        && CanItemBeRemovedFromSpecies(attacker_species, defender_item, attacker_form)
+        && CanItemBeRemovedFromSpecies(defender_species, attacker_item, defender_form)
+        && CanItemBeRemovedFromSpecies(defender_species, defender_item, defender_form);
 }
 
 BOOL LONG_CALL CanTrickHeldItem(struct BattleStruct *ctx, u32 attacker, u32 defender)
@@ -3953,23 +4021,7 @@ BOOL LONG_CALL CanTrickHeldItem(struct BattleStruct *ctx, u32 attacker, u32 defe
     u32 defenderItem = ctx->battlemon[defender].item; // bypass klutz and friends probably
     u32 defenderForm = ctx->battlemon[defender].form_no;
 
-    BOOL attackerSlowbroHandling = (attackerSpecies == SPECIES_SLOWBRO && (attackerItem == ITEM_SLOWBRONITE || defenderItem == ITEM_SLOWBRONITE) && attackerForm == 2);
-    BOOL defenderSlowbroHandling = (defenderSpecies == SPECIES_SLOWBRO && (attackerItem == ITEM_SLOWBRONITE || defenderItem == ITEM_SLOWBRONITE) && defenderForm == 2);
-
-    // CheckMegaData will gladly tell you a galarian slowbro can't trick its slowbronite away...  we have to take over
-    if (attackerSlowbroHandling && defenderSlowbroHandling) {
-        return TRUE;
-    } else if (attackerSlowbroHandling || defenderSlowbroHandling) {
-        u32 offendingItem = attackerItem == ITEM_SLOWBRONITE ? 1 : defenderItem == ITEM_SLOWBRONITE ? 2
-                                                                                                    : 0;
-        if (offendingItem == 1) {
-            attackerItem = ITEM_POKE_BALL;
-        } else if (offendingItem == 2) {
-            defenderItem = ITEM_POKE_BALL;
-        }
-    }
-
-    return CanTrickHeldItemManual(attackerItem, attackerSpecies, defenderItem, defenderSpecies);
+    return CanTrickHeldItemManual(attackerItem, attackerSpecies, defenderItem, defenderSpecies, attackerForm, defenderForm);
 }
 
 BOOL BtlCmd_TrySwapItems(void *bw, struct BattleStruct *sp)
@@ -4012,28 +4064,22 @@ BOOL btl_scr_cmd_104_tryincinerate(void *bw UNUSED, struct BattleStruct *sp)
 {
     IncrementBattleScriptPtr(sp, 1);
 
-    u32 adrs = read_battle_script_param(sp);
-    if (CanActivateDamageReductionBerry(sp, sp->defence_client)) {
-        IncrementBattleScriptPtr(sp, adrs);
-        return FALSE;
-    }
+    u32 stickyHold = read_battle_script_param(sp);
 
-    u32 item = sp->battlemon[sp->defence_client].item;
-    BOOL isItemGemOrBerry = (IS_ITEM_BERRY(item) || IS_ITEM_GEM(item));
     // sticky hold and substitute will keep the mon's held item
     // If the Pokémon is knocked out by the attack, Sticky Hold does not protect the held item.
-    if (isItemGemOrBerry && MoldBreakerAbilityCheck(sp, sp->attack_client, sp->defence_client, ABILITY_STICKY_HOLD) == TRUE && sp->battlemon[sp->defence_client].hp) {
+    if (MoldBreakerAbilityCheck(sp, sp->attack_client, sp->defence_client, ABILITY_STICKY_HOLD) == TRUE && sp->battlemon[sp->defence_client].hp) {
         sp->mp.id = BATTLE_MSG_ITEM_CANNOT_BE_REMOVED;
         sp->mp.tag = TAG_NICKNAME;
         sp->mp.param[0] = CreateNicknameTag(sp, sp->defence_client);
-    } else if (isItemGemOrBerry) {
+        IncrementBattleScriptPtr(sp, stickyHold);
+    } else {
         sp->mp.id = BATTLE_MSG_ITEM_INCINERATED;
         sp->mp.tag = TAG_NICKNAME_ITEM;
         sp->mp.param[0] = CreateNicknameTag(sp, sp->defence_client);
-        sp->mp.param[1] = item;
+        sp->mp.param[1] = sp->battlemon[sp->defence_client].item;
         sp->battlemon[sp->defence_client].item = 0; // no recycle
-    } else {
-        IncrementBattleScriptPtr(sp, adrs);
+        sp->battlemon[sp->defence_client].moveeffect.knockOffFlag = TRUE;
     }
 
     return FALSE;
@@ -4115,30 +4161,29 @@ BOOL BtlCmd_TryPluck(void *bw, struct BattleStruct *sp)
 {
     IncrementBattleScriptPtr(sp, 1);
 
-    u32 adrs = read_battle_script_param(sp);
-    u32 adrs2 UNUSED = read_battle_script_param(sp);
+    u32 noBerry = read_battle_script_param(sp);
+    u32 stickyHold = read_battle_script_param(sp);
     u32 item = sp->battlemon[sp->defence_client].item;
 
-    BOOL isBerry = IS_ITEM_BERRY(item);
-    // sticky hold and substitute will keep the mon's held item
     // If the Pokémon is knocked out by the attack, Sticky Hold does not protect the held item.
-    if (isBerry && MoldBreakerAbilityCheck(sp, sp->attack_client, sp->defence_client, ABILITY_STICKY_HOLD) == TRUE && sp->battlemon[sp->defence_client].hp) {
+    if (MoldBreakerAbilityCheck(sp, sp->attack_client, sp->defence_client, ABILITY_STICKY_HOLD) == TRUE && sp->battlemon[sp->defence_client].hp) {
         sp->mp.id = BATTLE_MSG_ITEM_CANNOT_BE_REMOVED;
         sp->mp.tag = TAG_NICKNAME;
         sp->mp.param[0] = CreateNicknameTag(sp, sp->defence_client);
-    } else if (isBerry && TryEatOpponentBerry(bw, sp, sp->defence_client)) // TODO: needs expansion/wrapper for newer berries
-    {
+        IncrementBattleScriptPtr(sp, stickyHold);
+    } else if (TryPluckBerry(bw, sp, sp->defence_client)) {
         sp->mp.id = BATTLE_MSG_STOLE_BERRY;
         sp->mp.tag = TAG_NICKNAME_ITEM;
         sp->mp.param[0] = CreateNicknameTag(sp, sp->attack_client);
         sp->mp.param[1] = item;
         sp->battlemon[sp->defence_client].item = 0; // no recycle
+        sp->battlemon[sp->defence_client].moveeffect.knockOffFlag = TRUE;
 
         if (GetItemData(item, ITEM_PARAM_HOLD_EFFECT, 5) != 0) {
             sp->onceOnlyMoveConditionFlags[SanitizeClientForTeamAccess(bw, sp->attack_client)][sp->sel_mons_no[sp->attack_client]].berryEatenAndCanBelch = TRUE;
         }
     } else {
-        IncrementBattleScriptPtr(sp, adrs);
+        IncrementBattleScriptPtr(sp, noBerry);
     }
 
     return FALSE;
@@ -4158,6 +4203,7 @@ BOOL BtlCmd_TryFling(void *bw, struct BattleStruct *sp)
     if (IS_ITEM_BERRY(item) && GetItemData(item, ITEM_PARAM_HOLD_EFFECT, 5) != 0) {
         sp->onceOnlyMoveConditionFlags[SanitizeClientForTeamAccess(bw, sp->defence_client)][sp->sel_mons_no[sp->defence_client]].berryEatenAndCanBelch = TRUE;
     }
+    sp->battlemon[sp->attack_client].moveeffect.knockOffFlag = TRUE;
 
     return FALSE;
 }
@@ -4655,13 +4701,17 @@ BOOL BtlCmd_CheckToxicSpikes(struct BattleSystem *bsys, struct BattleStruct *ctx
     int fieldSide = IsClientEnemy(bsys, battlerID);
 
     if (ctx->scw[fieldSide].toxicSpikesLayers) {
-        ctx->calc_work = ctx->scw[fieldSide].toxicSpikesLayers;
-        ctx->addeffect_type = SIDE_EFFECT_TYPE_TOXIC_SPIKES;
-        ctx->state_client = battlerID;
+        if (IsBattlerOnField(ctx, battlerID)) {
+            ctx->calc_work = ctx->scw[fieldSide].toxicSpikesLayers;
+            ctx->addeffect_type = SIDE_EFFECT_TYPE_TOXIC_SPIKES;
+            ctx->state_client = battlerID;
+        }
         if (HasType(ctx, battlerID, TYPE_POISON)) {
             ctx->side_condition[fieldSide] &= ~SIDE_EFFECT_TYPE_TOXIC_SPIKES;
             ctx->scw[fieldSide].toxicSpikesLayers = 0;
             ctx->calc_work = 0;
+        } else if (!IsBattlerOnField(ctx, battlerID)) {
+            IncrementBattleScriptPtr(ctx, adrs);
         }
     } else {
         IncrementBattleScriptPtr(ctx, adrs);
@@ -4682,21 +4732,24 @@ enum {
 // originally wrote this to be like some kind of task but it was best done through the script command itself
 
 // in tiles
-#define ABILITY_POPUP_TEXTBOX_WIDTH  10
-#define ABILITY_POPUP_TEXTBOX_HEIGHT 4
+#define ABILITY_POPUP_TEXTBOX_WIDTH  16
+#define ABILITY_POPUP_TEXTBOX_HEIGHT 8
 
-#define ABILITY_POPUP_TEXTBOX_WIDTH_PIXELS      (8 * (ABILITY_POPUP_TEXTBOX_WIDTH))
-#define ABILITY_POPUP_TEXTBOX_FINAL_DESTINATION (ABILITY_POPUP_TEXTBOX_WIDTH_PIXELS + 16)
+#define ABILITY_POPUP_TEXTBOX_SLIDE_PX     (8 * ABILITY_POPUP_TEXTBOX_WIDTH + 8)
+#define ABILITY_POPUP_TEXTBOX_PLAYER_SHIFT (-248 + ABILITY_POPUP_TEXTBOX_SLIDE_PX)
+#define ABILITY_POPUP_FRAMES_TO_SHIFT      4
+#define ABILITY_POPUP_PIXELS_PER_FRAME     (ABILITY_POPUP_TEXTBOX_SLIDE_PX / ABILITY_POPUP_FRAMES_TO_SHIFT)
+#define ABILITY_POPUP_VERTICAL_SHIFT_PX    16
+#define ABILITY_POPUP_OVERALL_Y_SHIFT_PX   8
+#define ABILITY_POPUP_PLAYER_Y_SHIFT_PX    5
 
-#define ABILITY_POPUP_TEXTBOX_PLAYER_SHIFT (-256 + ABILITY_POPUP_TEXTBOX_FINAL_DESTINATION)
+// continuing from WEATHER_ICON_CELL_ANIM_TAG ...
+#define ABILITY_POPUP_ICON_CHAR_TAG      22060
+#define ABILITY_POPUP_ICON_PLTT_TAG      22061
+#define ABILITY_POPUP_ICON_CELL_TAG      22062
+#define ABILITY_POPUP_ICON_CELL_ANIM_TAG 22063
 
-#define ABILITY_POPUP_FRAMES_TO_SHIFT  4
-#define ABILITY_POPUP_PIXELS_PER_FRAME (ABILITY_POPUP_TEXTBOX_FINAL_DESTINATION / ABILITY_POPUP_FRAMES_TO_SHIFT)
-
-#define ABILITY_POPUP_Y_COORD_PLAYER 8
-#define ABILITY_POPUP_Y_COORD_ENEMY  1
-
-void AbilityPopup_SlideIn(void *data)
+static void AbilityPopup_SlideIn(void *data)
 {
     struct ABILITY_POPUP_WORK *work = (struct ABILITY_POPUP_WORK *)data;
     struct BattleSystem *bsys = work->bsys;
@@ -4706,22 +4759,54 @@ void AbilityPopup_SlideIn(void *data)
     void *palette = bsys->palette;
     int side = work->side;
 
+    int abilityPopupPaletteSlot = 12;
+    int negative = (side == 0 ? -1 : 1);
+    int sideShift = (side == 0 ? ABILITY_POPUP_TEXTBOX_PLAYER_SHIFT : 0);
+    int edgeOffset = (side == 0 ? 2 : -4);
+    // client and side need some separate adjustments to fit under HP bars in doubles
+    int verticalShift = (work->battler == 0 || work->battler == 3) ? -ABILITY_POPUP_VERTICAL_SHIFT_PX : ABILITY_POPUP_VERTICAL_SHIFT_PX;
+    int bgYOffset = ABILITY_POPUP_VERTICAL_SHIFT_PX - (side == 0 ? ABILITY_POPUP_PLAYER_Y_SHIFT_PX : 0);
+
     switch (work->step) {
     case ABILITY_POPUP_INIT_PALETTE:
-        PaletteData_LoadNarc(palette, 38 /*NARC_a_0_3_8*/, sub_0200E3D8(), HEAPID_BATTLE_HEAP, 0 /*PLTTBUF_MAIN_BG*/, 0x20, 8 * 0x10);
+        PaletteData_LoadNarc(palette, 7 /* battle_sprite */, 363, HEAPID_BATTLE_HEAP, 0 /*PLTTBUF_MAIN_BG*/, 0x20, abilityPopupPaletteSlot * 0x10);
         work->step++;
         break;
-    case ABILITY_POPUP_INIT:
+    case ABILITY_POPUP_INIT: {
+        NNSG2dCharacterData *characterData;
+
         G2_SetBG0Priority(2);
         SetBgPriority(1, 1);
         SetBgPriority(2, 0);
 
         sub_0200E398(bgConfig, 2, 1, 0, HEAPID_BATTLE_HEAP);
 
-        AddWindowParameterized(bgConfig, window, 2, 33 /*x*/, (side & 1) ? ABILITY_POPUP_Y_COORD_ENEMY : ABILITY_POPUP_Y_COORD_PLAYER /*y*/, ABILITY_POPUP_TEXTBOX_WIDTH /*width*/, ABILITY_POPUP_TEXTBOX_HEIGHT /*height*/, 11, 9 + 1); // we initially print to the right of the screen where it is not visible at all
+        // we initially print to the right of the screen where it is not visible at all
+        AddWindowParameterized(bgConfig, window, 2, 33 /*x*/, ((side & 1) ? 1 : 8) + (verticalShift + ABILITY_POPUP_VERTICAL_SHIFT_PX + ABILITY_POPUP_OVERALL_Y_SHIFT_PX) / 8 /*y*/, ABILITY_POPUP_TEXTBOX_WIDTH /*width*/, ABILITY_POPUP_TEXTBOX_HEIGHT /*height*/, abilityPopupPaletteSlot, 9 + 1);
 
-        FillWindowPixelBuffer(window, 0xFF);
-        DrawFrameAndWindow1(window, FALSE, 1, 8);
+        void *characterFile = GfGfxLoader_GetCharData(7, 362, TRUE, (void **)&characterData, HEAPID_BATTLE_HEAP);
+        u8 *source = characterData->pRawData;
+        u8 *destination = window->pixelBuffer;
+        memset(destination, 0, characterData->szByte);
+        u32 yOffset = 8;
+        for (u32 y = 0; y < ABILITY_POPUP_TEXTBOX_HEIGHT * 8 - yOffset; y++) {
+            for (u32 x = 0; x < ABILITY_POPUP_TEXTBOX_WIDTH * 8; x++) {
+                u32 sourceY = y + yOffset;
+                u32 sourceTile = (sourceY / 8) * ABILITY_POPUP_TEXTBOX_WIDTH + (x / 8);
+                u32 sourceByte = sourceTile * 32 + (sourceY % 8) * 4 + (x % 8) / 2;
+                u32 destinationTile = (y / 8) * ABILITY_POPUP_TEXTBOX_WIDTH + (x / 8);
+                u32 destinationByte = destinationTile * 32 + (y % 8) * 4 + (x % 8) / 2;
+                u8 color = (x & 1) ? source[sourceByte] >> 4 : source[sourceByte] & 0xF;
+
+                if (x & 1) {
+                    destination[destinationByte] = (destination[destinationByte] & 0x0F) | (color << 4);
+                } else {
+                    destination[destinationByte] = (destination[destinationByte] & 0xF0) | color;
+                }
+            }
+        }
+        sys_FreeMemoryEz(characterFile);
+
         BattleMessage mp;
         mp.id = BATTLE_MSG_ABILITY_POPUP;
         mp.tag = TAG_NICKNAME_ABILITY;
@@ -4731,35 +4816,87 @@ void AbilityPopup_SlideIn(void *data)
 
         BattleSystem_BufferMessage(bsys, &mp);
         BattleMessage_ExpandPlaceholders(bsys, bsys->msgData, &mp);
-        AddTextPrinterParameterized(window, 0, bsys->msgBuffer, (side != 0) ? 0 : 2, 0, 0, 0);
-        DrawFrameAndWindow1(window, FALSE, 1, 8);
-        G2_SetBG2Offset(0, 0);
+        AddTextPrinterParameterizedWithColor(window, 0, bsys->msgBuffer, 3, 0, 0, (15 << 16) | (14 << 8), NULL);
+        CopyWindowToVram(window);
+        ScheduleBgTilemapBufferTransfer(bgConfig, 2);
+        G2_SetBG2Offset(0, bgYOffset);
         work->step++;
-        break;
+    } break;
     case ABILITY_POPUP_SLIDE_IN: {
-        int negative = (side == 0 ? -1 : 1);
-        int sideShift = (side == 0 ? ABILITY_POPUP_TEXTBOX_PLAYER_SHIFT : 0);
         if (work->frames++ >= ABILITY_POPUP_FRAMES_TO_SHIFT) {
+            struct BattlePokemon *battleMon = &bsys->sp->battlemon[work->battler];
+            void *csp = BattleWorkCATS_SYS_PTRGet(bsys);
+            void *crp = BattleWorkCATS_RES_PTRGet(bsys);
+            void *pfd = BattleWorkPfdGet(bsys);
+
+            if (csp != NULL && crp != NULL && pfd != NULL) {
+                OAMSpriteTemplate iconTemplate = {
+                    (work->side & 1) ? 240 : 108,
+                    ((work->side & 1) ? 24 : 80) + verticalShift + ABILITY_POPUP_OVERALL_Y_SHIFT_PX + (side == 0 ? ABILITY_POPUP_PLAYER_Y_SHIFT_PX : 0),
+                    0,
+                    0,
+                    100,
+                    GetMonIconPalette(battleMon->species, battleMon->form_no, battleMon->is_egg),
+                    NNS_G2D_VRAM_TYPE_2DMAIN,
+                    {
+                        ABILITY_POPUP_ICON_CHAR_TAG,
+                        ABILITY_POPUP_ICON_PLTT_TAG,
+                        ABILITY_POPUP_ICON_CELL_TAG,
+                        ABILITY_POPUP_ICON_CELL_ANIM_TAG,
+                        CLACT_U_HEADER_DATA_NONE,
+                        CLACT_U_HEADER_DATA_NONE,
+                    },
+                    0,
+                    0,
+                };
+                u32 iconIndex = PokeIconIndexGetByMonsNumber(battleMon->species, battleMon->is_egg, battleMon->form_no);
+
+                OAM_LoadResourcePlttWorkArc(pfd, FADE_MAIN_OBJ, csp, crp, ARC_POKEICON, PokeIconPalArcIndexGet(), FALSE, 3, NNS_G2D_VRAM_TYPE_2DMAIN, ABILITY_POPUP_ICON_PLTT_TAG);
+                OAM_LoadResourceCellArc(csp, crp, ARC_POKEICON, 6, FALSE, ABILITY_POPUP_ICON_CELL_TAG);
+                OAM_LoadResourceCellAnmArc(csp, crp, ARC_POKEICON, 5, FALSE, ABILITY_POPUP_ICON_CELL_ANIM_TAG);
+                work->iconResourcesLoaded = TRUE;
+                SpriteSystem_LoadCharResObjAtEndWithHardwareMappingType(csp, crp, ARC_POKEICON, iconIndex, FALSE, NNS_G2D_VRAM_TYPE_2DMAIN, ABILITY_POPUP_ICON_CHAR_TAG);
+                work->icon = OAM_ObjectAdd_S(csp, crp, &iconTemplate);
+                if (work->icon != NULL) {
+                    Sprite_SetDrawFlag(work->icon->act, FALSE);
+                    OAM_ObjectUpdate(work->icon->act);
+                }
+            }
             work->step++;
             work->frames = 0;
         } else {
-            G2_SetBG2Offset(sideShift + negative * (work->frames * ABILITY_POPUP_PIXELS_PER_FRAME), 0);
+            G2_SetBG2Offset(sideShift + negative * (work->frames * ABILITY_POPUP_PIXELS_PER_FRAME) + edgeOffset, bgYOffset);
         }
     } break;
     case ABILITY_POPUP_WAIT: {
+        if (work->icon != NULL && work->frames == 0) {
+            Sprite_SetDrawFlag(work->icon->act, TRUE);
+            OAM_ObjectUpdate(work->icon->act);
+        }
         if (work->frames++ > 60) {
+            void *crp = BattleWorkCATS_RES_PTRGet(work->bsys);
+
+            if (work->icon != NULL) {
+                CATS_ActorPointerDelete_S(work->icon);
+                work->icon = NULL;
+            }
+            if (crp != NULL && work->iconResourcesLoaded) {
+                OAM_FreeResourceChar(crp, ABILITY_POPUP_ICON_CHAR_TAG);
+                OAM_FreeResourceCell(crp, ABILITY_POPUP_ICON_CELL_TAG);
+                OAM_FreeResourceCellAnm(crp, ABILITY_POPUP_ICON_CELL_ANIM_TAG);
+                OAM_FreeResourcePltt(crp, ABILITY_POPUP_ICON_PLTT_TAG);
+                work->iconResourcesLoaded = FALSE;
+            }
             work->frames = 0;
             work->step++;
         }
     } break;
     case ABILITY_POPUP_SLIDE_OUT: {
-        int negative = (side == 0 ? -1 : 1);
-        int sideShift = (side == 0 ? ABILITY_POPUP_TEXTBOX_PLAYER_SHIFT : 0);
         if (work->frames++ >= ABILITY_POPUP_FRAMES_TO_SHIFT) {
             work->step++;
             work->frames = 0;
         } else {
-            G2_SetBG2Offset(sideShift + negative * ((ABILITY_POPUP_FRAMES_TO_SHIFT - work->frames) * ABILITY_POPUP_PIXELS_PER_FRAME), 0);
+            G2_SetBG2Offset(sideShift + negative * ((ABILITY_POPUP_FRAMES_TO_SHIFT - work->frames) * ABILITY_POPUP_PIXELS_PER_FRAME) + edgeOffset, bgYOffset);
         }
     } break;
     case ABILITY_POPUP_DESTROY:
@@ -4804,6 +4941,8 @@ BOOL btl_scr_cmd_116_abilitypopup(void *bw, struct BattleStruct *sp)
             work->side = side;
             work->frames = 0;
             work->step = ABILITY_POPUP_INIT_PALETTE;
+            work->icon = NULL;
+            work->iconResourcesLoaded = FALSE;
             sp->battle_progress_flag = 1;
         }
     } else if (sp->abilityPopupWork != NULL && sp->abilityPopupWork->step >= ABILITY_POPUP_FINISH) {
@@ -5047,13 +5186,16 @@ BOOL btl_scr_cmd_115_setMoveConditionFlag(void *bsys, struct BattleStruct *ctx)
         ctx->moveConditionsFlags[client_no].laserFocusTimer = 2;
         break;
     case MOVE_GLAIVE_RUSH:
-        ctx->moveConditionsFlags[client_no].glaiveRush = TRUE;
+        ctx->moveConditionsFlags[client_no].wideOpen = TRUE;
         break;
     case MOVE_THROAT_CHOP:
         // https://discord.com/channels/419213663107416084/1368163973366681712/1473486991302594570
         if (ctx->moveConditionsFlags[client_no].throatChopTimer == 0) { // Linathan tested, does not reset
             ctx->moveConditionsFlags[client_no].throatChopTimer = 2;
         }
+        break;
+    case MOVE_RAGE_POWDER:
+        ctx->moveConditionsFlags[client_no].usedRagePowder = TRUE;
         break;
     default:
         break;
@@ -5092,7 +5234,7 @@ BOOL btl_scr_cmd_11A_TrySynchronizeStatus(void *bsys UNUSED, struct BattleStruct
     int seq_no = 0;
 
     if (TryGetSynchronizeStatusSubsequence(ctx, &seq_no) == TRUE) {
-        ctx->addeffect_type = ADD_STATUS_ABILITY;
+        ctx->addeffect_type = SIDE_EFFECT_TYPE_ABILITY;
         ctx->temp_work = seq_no;
     } else {
         IncrementBattleScriptPtr(ctx, failAddress);
@@ -5101,15 +5243,16 @@ BOOL btl_scr_cmd_11A_TrySynchronizeStatus(void *bsys UNUSED, struct BattleStruct
     return FALSE;
 }
 
-BOOL btl_scr_cmd_11B_TryCureStatusBerry(void *bsys, struct BattleStruct *ctx)
+BOOL btl_scr_cmd_11B_TryEatBerry(void *bsys, struct BattleStruct *ctx)
 {
     IncrementBattleScriptPtr(ctx, 1);
     int side = read_battle_script_param(ctx);
+    u32 filter = read_battle_script_param(ctx);
     int failAddress = read_battle_script_param(ctx);
     int script = 0;
     int battler = GrabClientFromBattleScriptParam(bsys, ctx, side);
 
-    if (GetHeldItemStatusRecoverySubscript(ctx, battler, &script) == TRUE) {
+    if (IsBattlerOnField(ctx, battler) && GetHeldItemUseSubscript(bsys, ctx, battler, &script, filter) == TRUE) {
         ctx->battlerIdTemp = battler;
         ctx->item_work = GetBattleMonItem(ctx, battler);
         ctx->temp_work = script;
@@ -5258,7 +5401,7 @@ BOOL BtlCmd_Transform(struct BattleSystem *bsys UNUSED, struct BattleStruct *ctx
 {
     IncrementBattleScriptPtr(ctx, 1);
 
-	HandleTransform(ctx);
+    HandleTransform(ctx);
 
     return FALSE;
 }
@@ -5283,12 +5426,12 @@ BOOL btl_scr_cmd_122_GoBackToBeforeMove(void *bsys UNUSED, struct BattleStruct *
     // BSCRIPT_VAR_SIDE_EFFECT_FLAGS_DIRECT
     ctx->add_status_flag_indirect = 0;
     // BSCRIPT_VAR_SIDE_EFFECT_FLAGS_INDIRECT
-ctx->add_status_flag_direct = 0;
+    ctx->add_status_flag_direct = 0;
 
-ctx->next_server_seq_no = CONTROLLER_COMMAND_23;
-ctx->server_seq_no = CONTROLLER_COMMAND_23;
+    ctx->next_server_seq_no = CONTROLLER_COMMAND_23;
+    ctx->server_seq_no = CONTROLLER_COMMAND_23;
 
-return FALSE;
+    return FALSE;
 }
 
 BOOL BtlCmd_TryPursuit(struct BattleSystem *bsys, struct BattleStruct *ctx)
@@ -5326,8 +5469,7 @@ BOOL BtlCmd_TryPursuit(struct BattleSystem *bsys, struct BattleStruct *ctx)
                        ctx->battlemon[battlerId].movePPCur[moveIndex]--;
                    }
                    */
-                    if (ctx->pursuitContext.isActive == FALSE)
-                    {
+                    if (ctx->pursuitContext.isActive == FALSE) {
                         ctx->pursuitContext.originalAttacker = ctx->attack_client;
                         ctx->pursuitContext.originalDefender = ctx->defence_client;
                     }
@@ -5370,22 +5512,22 @@ BOOL BtlCmd_TryPursuit(struct BattleSystem *bsys, struct BattleStruct *ctx)
 }
 
 u16 TotemSpecies[][STAT_MAX] = // Species, stat stage increases
-{
-    { SPECIES_RATICATE_ALOLAN_LARGE, 0, 1, 0, 0, 0, 0, 0 },  // +1 Defense
-    { SPECIES_MAROWAK_ALOLAN_LARGE,  0, 0, 2, 0, 0, 0, 0 },  // +2 Speed
-    { SPECIES_GUMSHOOS_LARGE,        0, 1, 0, 0, 0, 0, 0 },  // +1 Defense
-    { SPECIES_VIKAVOLT_LARGE,        1, 1, 1, 1, 1, 0, 0 },  // +1 Omni-boost
-    { SPECIES_RIBOMBEE_LARGE,        2, 2, 2, 2, 2, 0, 0 },  // +2 Omni-boost
-    { SPECIES_ARAQUANID_LARGE,       0, 0, 1, 0, 0, 0, 0 },  // +1 Speed
-    { SPECIES_LURANTIS_LARGE,        0, 0, 2, 0, 0, 0, 0 },  // +2 Speed
-    { SPECIES_SALAZZLE_LARGE,        0, 0, 0, 0, 1, 0, 0 },  // +1 Special Defense
-    { SPECIES_TOGEDEMARU_LARGE,      0, 2, 0, 0, 0, 0, 0 },  // +2 Defense
-    { SPECIES_MIMIKYU_LARGE,         1, 1, 1, 1, 1, 0, 0 },  // +1 Omni-boost
-    { SPECIES_MIMIKYU_BUSTED_LARGE,  0, 0, 0, 0, 0, 0, 0 },
-    { SPECIES_KOMMO_O_LARGE,         1, 1, 1, 1, 1, 0, 0 }, // +1 Omni-boost
-    // Add your Totem species here.
-    // Don't bother making a custom form unless you plan for it to be caught.
-};
+    {
+        { SPECIES_RATICATE_ALOLAN_LARGE, 0, 1, 0, 0, 0, 0, 0 }, // +1 Defense
+        { SPECIES_MAROWAK_ALOLAN_LARGE, 0, 0, 2, 0, 0, 0, 0 }, // +2 Speed
+        { SPECIES_GUMSHOOS_LARGE, 0, 1, 0, 0, 0, 0, 0 }, // +1 Defense
+        { SPECIES_VIKAVOLT_LARGE, 1, 1, 1, 1, 1, 0, 0 }, // +1 Omni-boost
+        { SPECIES_RIBOMBEE_LARGE, 2, 2, 2, 2, 2, 0, 0 }, // +2 Omni-boost
+        { SPECIES_ARAQUANID_LARGE, 0, 0, 1, 0, 0, 0, 0 }, // +1 Speed
+        { SPECIES_LURANTIS_LARGE, 0, 0, 2, 0, 0, 0, 0 }, // +2 Speed
+        { SPECIES_SALAZZLE_LARGE, 0, 0, 0, 0, 1, 0, 0 }, // +1 Special Defense
+        { SPECIES_TOGEDEMARU_LARGE, 0, 2, 0, 0, 0, 0, 0 }, // +2 Defense
+        { SPECIES_MIMIKYU_LARGE, 1, 1, 1, 1, 1, 0, 0 }, // +1 Omni-boost
+        { SPECIES_MIMIKYU_BUSTED_LARGE, 0, 0, 0, 0, 0, 0, 0 },
+        { SPECIES_KOMMO_O_LARGE, 1, 1, 1, 1, 1, 0, 0 }, // +1 Omni-boost
+        // Add your Totem species here.
+        // Don't bother making a custom form unless you plan for it to be caught.
+    };
 
 BOOL btl_scr_cmd_123_MakeTotem(void *bsys UNUSED, struct BattleStruct *ctx)
 {
@@ -5396,10 +5538,8 @@ BOOL btl_scr_cmd_123_MakeTotem(void *bsys UNUSED, struct BattleStruct *ctx)
     // Grab totem ID.
     u32 totemID;
     u32 adjustedSpecies = PokeOtherFormMonsNoGet(ctx->battlemon[battlerID].species, ctx->battlemon[battlerID].form_no);
-    for (totemID = 0; totemID < NELEMS(TotemSpecies); totemID++)
-    {
-        if (adjustedSpecies == TotemSpecies[totemID][0])
-        {
+    for (totemID = 0; totemID < NELEMS(TotemSpecies); totemID++) {
+        if (adjustedSpecies == TotemSpecies[totemID][0]) {
             break;
         }
     }
@@ -5407,8 +5547,7 @@ BOOL btl_scr_cmd_123_MakeTotem(void *bsys UNUSED, struct BattleStruct *ctx)
     // ctx->battlemon[battlerID].weight *= 2;
 
     // if not defined in above table, should skip playing stat animation because it can not be found
-    if (totemID == NELEMS(TotemSpecies))
-    {
+    if (totemID == NELEMS(TotemSpecies)) {
         IncrementBattleScriptPtr(ctx, failAddr);
         return FALSE;
     }
@@ -5417,25 +5556,20 @@ BOOL btl_scr_cmd_123_MakeTotem(void *bsys UNUSED, struct BattleStruct *ctx)
     u8 totalStatBoosts = 0;
     u8 raisedStat = 0;
     u8 stat;
-    for (stat = STAT_ATTACK; stat < STAT_MAX; stat++)
-    {
-        if (TotemSpecies[totemID][stat] > 0)
-        {
+    for (stat = STAT_ATTACK; stat < STAT_MAX; stat++) {
+        if (TotemSpecies[totemID][stat] > 0) {
             ctx->battlemon[battlerID].states[stat] += TotemSpecies[totemID][stat];
             raisedStat = stat;
             totalStatBoosts++;
         }
     }
 
-    if (totalStatBoosts == 1)
-    {
+    if (totalStatBoosts == 1) {
         ctx->mp.id = BATTLE_MSG_TOTEM_AURA_SINGLE_STAT; // {0}’s aura flared to life! Its {1} rose!
         ctx->mp.tag = TAG_NICKNAME_STAT;
         ctx->mp.param[0] = CreateNicknameTag(ctx, battlerID);
         ctx->mp.param[1] = raisedStat;
-    }
-    else if (totalStatBoosts > 1)
-    {
+    } else if (totalStatBoosts > 1) {
         ctx->mp.id = BATTLE_MSG_TOTEM_AURA_MULTI_STAT; // {0}’s aura flared to life! Its stats rose!
         ctx->mp.tag = TAG_NICKNAME;
         ctx->mp.param[0] = CreateNicknameTag(ctx, battlerID);
@@ -5517,15 +5651,14 @@ BOOL BtlCmd_MagicCoat(struct BattleSystem *bsys UNUSED, struct BattleStruct *ctx
     return FALSE;
 }
 
-BOOL BtlCmd_TryFeint(struct BattleSystem* bsys UNUSED, struct BattleStruct* ctx)
+BOOL BtlCmd_TryFeint(struct BattleSystem *bsys UNUSED, struct BattleStruct *ctx)
 {
     IncrementBattleScriptPtr(ctx, 1);
 
     int adrs = read_battle_script_param(ctx);
     int ally = BATTLER_ALLY(ctx->defence_client);
 
-    if (ctx->oneTurnFlag[ctx->defence_client].protectFlag)
-    {
+    if (ctx->oneTurnFlag[ctx->defence_client].protectFlag) {
         ctx->oneTurnFlag[ctx->defence_client].protectFlag = FALSE;
 
         if (ctx->oneTurnFlag[ctx->defence_client].gainedProtectFlagFromAlly) {
@@ -5547,8 +5680,7 @@ BOOL BtlCmd_TryFeint(struct BattleSystem* bsys UNUSED, struct BattleStruct* ctx)
         case MOVE_WIDE_GUARD:
         case MOVE_MAT_BLOCK:
         case MOVE_CRAFTY_SHIELD:
-            if (ctx->oneTurnFlag[BATTLER_ALLY(ctx->defence_client)].gainedProtectFlagFromAlly)
-            {
+            if (ctx->oneTurnFlag[BATTLER_ALLY(ctx->defence_client)].gainedProtectFlagFromAlly) {
                 ctx->oneTurnFlag[BATTLER_ALLY(ctx->defence_client)].gainedProtectFlagFromAlly = FALSE;
                 ctx->oneTurnFlag[BATTLER_ALLY(ctx->defence_client)].protectFlag = FALSE;
             }
@@ -5561,7 +5693,6 @@ BOOL BtlCmd_TryFeint(struct BattleSystem* bsys UNUSED, struct BattleStruct* ctx)
     }
     return FALSE;
 }
-
 
 BOOL BtlCmd_TryPerishSong(struct BattleSystem *bsys, struct BattleStruct *ctx)
 {
@@ -5582,8 +5713,7 @@ BOOL BtlCmd_TryPerishSong(struct BattleSystem *bsys, struct BattleStruct *ctx)
         } else {
             if (ctx->addeffect_type == SIDE_EFFECT_TYPE_ABILITY
                 && battlerId != ctx->attack_client
-                && battlerId != ctx->defence_client)
-            {
+                && battlerId != ctx->defence_client) {
                 continue;
             }
             ctx->battlemon[battlerId].effect_of_moves |= MOVE_EFFECT_FLAG_PERISH_SONG;
@@ -5597,10 +5727,30 @@ BOOL BtlCmd_TryPerishSong(struct BattleSystem *bsys, struct BattleStruct *ctx)
     return FALSE;
 }
 
+BOOL btl_scr_cmd_125_TryActivateZeroToHero(void *bsys, struct BattleStruct *ctx)
+{
+    IncrementBattleScriptPtr(ctx, 1);
+
+    int battler = GrabClientFromBattleScriptParam(bsys, ctx, read_battle_script_param(ctx));
+
+    if (ctx->battlemon[battler].species == SPECIES_PALAFIN
+        && ctx->battlemon[battler].form_no == 0
+        && ctx->battlemon[battler].ability == ABILITY_ZERO_TO_HERO
+        && !(ctx->battlemon[battler].condition2 & STATUS2_TRANSFORM)
+        && ctx->battlemon[battler].hp != 0) {
+        struct PartyPokemon *mon = BattleWorkPokemonParamGet(bsys, battler, ctx->sel_mons_no[battler]);
+        u8 form = 1;
+
+        SetMonData(mon, MON_DATA_FORM, &form);
+        RecalcPartyPokemonStats(mon);
+    }
+
+    return FALSE;
+}
 
 BOOL BtlCmd_Metronome(struct BattleSystem *bsys, struct BattleStruct *ctx)
 {
-    //int metronomeIndex;
+    // int metronomeIndex;
     u32 moveNo;
 
     IncrementBattleScriptPtr(ctx, 1);
@@ -5608,16 +5758,16 @@ BOOL BtlCmd_Metronome(struct BattleSystem *bsys, struct BattleStruct *ctx)
     while (TRUE) {
         moveNo = RollMetronomeMove(bsys);
 
-       /* for (metronomeIndex = 0; metronomeIndex < MAX_MON_MOVES; metronomeIndex++) {
-           if (ctx->battlemon[ctx->attack_client].moves[metronomeIndex] == moveNo) {
-               break;
-           }
-       }
-
-        if (metronomeIndex != MAX_MON_MOVES) {
-            continue;
+        /* for (metronomeIndex = 0; metronomeIndex < MAX_MON_MOVES; metronomeIndex++) {
+            if (ctx->battlemon[ctx->attack_client].moves[metronomeIndex] == moveNo) {
+                break;
+            }
         }
-        */
+
+         if (metronomeIndex != MAX_MON_MOVES) {
+             continue;
+         }
+         */
         if (CheckLegalMetronomeMove(bsys, ctx, ctx->attack_client, moveNo) == FALSE) {
             continue;
         }
@@ -5628,6 +5778,296 @@ BOOL BtlCmd_Metronome(struct BattleSystem *bsys, struct BattleStruct *ctx)
 
         break;
     }
+
+    return FALSE;
+}
+
+BOOL BtlCmd_TryCopycat(struct BattleSystem *bsys, struct BattleStruct *ctx)
+{
+    IncrementBattleScriptPtr(ctx, 1);
+    int adrs = read_battle_script_param(ctx);
+
+    if (ctx->lastSuccessfulMove && CheckLegalMetronomeMove(bsys, ctx, ctx->attack_client, ctx->lastSuccessfulMove)) {
+        ctx->waza_work = ctx->lastSuccessfulMove;
+        ctx->moveNoTemp = ctx->lastSuccessfulMove;
+        ctx->current_move_index = ctx->lastSuccessfulMove;
+    } else {
+        IncrementBattleScriptPtr(ctx, adrs);
+    }
+
+    return FALSE;
+}
+
+BOOL btl_scr_cmd_126_TryHealingWish(void *bsys UNUSED, struct BattleStruct *ctx)
+{
+    IncrementBattleScriptPtr(ctx, 1);
+    int adrs = read_battle_script_param(ctx);
+
+    BOOL isLunarDance = FALSE;
+    if (ctx->current_move_index == MOVE_LUNAR_DANCE) {
+        isLunarDance = TRUE;
+    }
+
+    u8 count = ctx->healingWishQueue.counter[ctx->attack_client].count;
+    int condition = ctx->healingWishQueue.queue[ctx->reshuffle_client][count];
+    if (count == 2
+        || (isLunarDance && condition == HEALING_CONDITION_HEALING_LUNAR_DANCE)
+        || (!isLunarDance && condition == HEALING_CONDITION_HEALING_WISH)) {
+        IncrementBattleScriptPtr(ctx, adrs);
+        return FALSE;
+    }
+
+    u8 back = ctx->healingWishQueue.counter[ctx->attack_client].back;
+    ctx->healingWishQueue.queue[ctx->attack_client][back] = isLunarDance ? HEALING_CONDITION_HEALING_LUNAR_DANCE : HEALING_CONDITION_HEALING_WISH;
+
+    ctx->healingWishQueue.counter[ctx->attack_client].back = (back + 1) % 2;
+    ctx->healingWishQueue.counter[ctx->attack_client].count++;
+
+    return FALSE;
+}
+
+BOOL LONG_CALL canHealingWishActivate(struct BattleStruct *ctx, int slot, BOOL restorePP)
+{
+    if (ctx->battlemon[slot].hp != (s32)ctx->battlemon[slot].maxhp
+        && !ctx->battlemon[slot].moveeffect.healBlockTurns) {
+        return TRUE;
+    }
+
+    if ((ctx->battlemon[slot].condition & STATUS_ALL) || (ctx->battlemon[slot].condition2 & STATUS2_CONFUSION)) { // TODO: once we have ally switch
+        return TRUE;
+    }
+
+    if (restorePP) {
+        for (unsigned i = 0; i < MAX_MON_MOVES; i++) {
+            u8 maxpp = ctx->battlemon[slot].pp_count[i];
+            if (ctx->battlemon[slot].pp[i] != maxpp) {
+                return TRUE;
+            }
+        }
+    }
+    return FALSE;
+}
+
+BOOL btl_scr_cmd_127_ActivateHealingWish(void *bsys UNUSED, struct BattleStruct *ctx)
+{
+    IncrementBattleScriptPtr(ctx, 1);
+    int adrs = read_battle_script_param(ctx);
+    ctx->hp_calc_work = 0;
+
+    if (ctx->battlerIdTemp == BATTLER_NONE || ctx->healingWishQueue.counter[ctx->battlerIdTemp].count == 0) {
+        IncrementBattleScriptPtr(ctx, adrs);
+        return FALSE;
+    }
+
+    u8 front = ctx->healingWishQueue.counter[ctx->battlerIdTemp].front;
+    BOOL isLunarDance = FALSE;
+    if (ctx->healingWishQueue.queue[ctx->battlerIdTemp][front] == HEALING_CONDITION_HEALING_LUNAR_DANCE) {
+        isLunarDance = TRUE;
+    }
+
+    if (canHealingWishActivate(ctx, ctx->battlerIdTemp, isLunarDance)) {
+        ctx->mp.id = BATTLE_MSG_HEALING_WISH; // "The healing wish came true for {0}!"
+        ctx->mp.tag = TAG_NICKNAME;
+        ctx->mp.param[0] = CreateNicknameTag(ctx, ctx->battlerIdTemp);
+
+        ctx->battlemon[ctx->battlerIdTemp].condition = 0;
+        ctx->battlemon[ctx->battlerIdTemp].condition2 &= ~(STATUS2_CONFUSION); // TODO: once we have ally switch
+        ctx->hp_calc_work = (s32)ctx->battlemon[ctx->battlerIdTemp].maxhp;
+
+        if (isLunarDance) {
+            ctx->mp.id = BATTLE_MSG_LUNAR_DANCE; // "{0} became cloaked in mystical moonlight!"
+
+            for (unsigned i = 0; i < MAX_MON_MOVES; i++) {
+                u8 maxpp = ctx->battlemon[ctx->battlerIdTemp].pp_count[i];
+                ctx->battlemon[ctx->battlerIdTemp].pp[i] = maxpp;
+            }
+        }
+
+        ctx->healingWishQueue.counter[ctx->battlerIdTemp].front = (front + 1) % 2;
+        ctx->healingWishQueue.counter[ctx->battlerIdTemp].count--;
+    } else {
+        IncrementBattleScriptPtr(ctx, adrs);
+    }
+
+    return FALSE;
+}
+
+BOOL btl_scr_cmd_128_IsFieldCondition2On(void *bsys UNUSED, struct BattleStruct *ctx)
+{
+    IncrementBattleScriptPtr(ctx, 1);
+
+    int fieldCondition2 = read_battle_script_param(ctx);
+    int notActive = read_battle_script_param(ctx);
+
+    if (ctx->field_condition2 & fieldCondition2) {
+        IncrementBattleScriptPtr(ctx, notActive);
+    }
+
+    return FALSE;
+}
+
+BOOL btl_scr_cmd_129_SetFieldCondition2(void *bsys UNUSED, struct BattleStruct *ctx)
+{
+    IncrementBattleScriptPtr(ctx, 1);
+    int opCode = read_battle_script_param(ctx);
+    int fieldCondition2 = read_battle_script_param(ctx);
+
+    switch (opCode) {
+    case OPCODE_FLAG_ON:
+        ctx->field_condition2 |= fieldCondition2;
+
+        switch (fieldCondition2) {
+        case FIELD_CONDITION_2_MAGIC_ROOM:
+            ctx->magicRoomCounter = 5;
+            break;
+        default:
+            break;
+        }
+        break;
+    case OPCODE_FLAG_OFF:
+        ctx->field_condition2 &= ~fieldCondition2;
+
+        switch (fieldCondition2) {
+        case FIELD_CONDITION_2_MAGIC_ROOM:
+            ctx->magicRoomCounter = 0;
+            break;
+        default:
+            break;
+        }
+        break;
+
+    default:
+        break;
+    }
+
+    return FALSE;
+}
+
+BOOL btl_scr_cmd_12A_GoToIfMoveConditionFlagSet(void *bsys, struct BattleStruct *ctx)
+{
+    IncrementBattleScriptPtr(ctx, 1);
+    u32 move = read_battle_script_param(ctx);
+    u32 side = read_battle_script_param(ctx);
+    u32 client_no = GrabClientFromBattleScriptParam(bsys, ctx, side);
+
+    int isOn = read_battle_script_param(ctx);
+
+    switch (move) {
+    case MOVE_MIND_BLOWN:
+    case MOVE_STEEL_BEAM:
+        if (ctx->moveConditionsFlags[client_no].mindBlownOrSteelBeam) {
+            ctx->moveConditionsFlags[client_no].mindBlownOrSteelBeam = FALSE;
+            IncrementBattleScriptPtr(ctx, isOn);
+        }
+        break;
+    default:
+        break;
+    }
+
+    return FALSE;
+}
+
+BOOL btl_scr_cmd_12B_TryActivateReceiver(void *bsys, struct BattleStruct *ctx)
+{
+    IncrementBattleScriptPtr(ctx, 1);
+    u32 side = read_battle_script_param(ctx);
+    int noReceiver = read_battle_script_param(ctx);
+    u32 faintedClient = GrabClientFromBattleScriptParam(bsys, ctx, side);
+
+    int ability = ctx->battlemon[faintedClient].ability;
+
+    if (AbilityNoReceiver(ability)) {
+        IncrementBattleScriptPtr(ctx, noReceiver);
+    } else {
+        ctx->battlerIdTemp = BATTLER_ALLY(faintedClient);
+    }
+
+    return FALSE;
+}
+
+BOOL btl_scr_cmd_12C_TryActivateEmergencyExit(void *bsys, struct BattleStruct *ctx)
+{
+    IncrementBattleScriptPtr(ctx, 1);
+    u32 side = read_battle_script_param(ctx);
+    u32 client_no = GrabClientFromBattleScriptParam(bsys, ctx, side);
+
+    int noActivation = read_battle_script_param(ctx);
+
+    if (IsBattlerOnField(ctx, client_no)
+        && ((GetBattlerAbility(ctx, client_no) == ABILITY_WIMP_OUT) // not affected by Mold Breaker
+            || (GetBattlerAbility(ctx, client_no) == ABILITY_EMERGENCY_EXIT))
+        //&& ((ctx->battlemon[client_no].effect_of_moves & MOVE_EFFECT_FLAG_SEMI_INVULNERABLE) == 0) // unsure if bug
+        && (ctx->battlemon[client_no].hp <= (s32)(ctx->battlemon[client_no].maxhp / 2))
+        // EE can be triggered by any residual damage, such as Burn, Sandstorm, Curse, etc
+        && ((ctx->battlemon[client_no].hp - ctx->hp_calc_work) > (s32)ctx->battlemon[client_no].maxhp / 2)
+        && CanSwitchMon(bsys, ctx, client_no)) {
+        ctx->addeffect_type = SIDE_EFFECT_TYPE_ABILITY;
+        ctx->state_client = client_no;
+        ctx->battlerIdTemp = client_no;
+        ctx->hazardQueueTracker = 0; // TODO: script command for this would be better?
+    } else {
+        IncrementBattleScriptPtr(ctx, noActivation);
+    }
+
+    return FALSE;
+}
+
+BOOL btl_scr_cmd_12D_TryClearUnnerve(void *bsys, struct BattleStruct *ctx)
+{
+    IncrementBattleScriptPtr(ctx, 1);
+    int side = read_battle_script_param(ctx);
+    int failAddress = read_battle_script_param(ctx);
+    int battlerId = GrabClientFromBattleScriptParam(bsys, ctx, side);
+    int ally = BATTLER_ALLY(battlerId);
+
+    if (!HasUnnerveAbility(ctx, battlerId)) {
+        IncrementBattleScriptPtr(ctx, failAddress);
+        return FALSE;
+    }
+
+    ctx->switchInFlags[battlerId].unnerveInactive = TRUE;
+
+    if ((BattleTypeGet(bsys) & BATTLE_TYPE_DOUBLES)
+        && ctx->battlemon[ally].hp != 0
+        && !ctx->switchInFlags[ally].unnerveInactive
+        && HasUnnerveAbility(ctx, ally)) {
+        IncrementBattleScriptPtr(ctx, failAddress);
+    }
+
+    return FALSE;
+}
+
+BOOL BtlCmd_SwitchAndUpdateMon(struct BattleSystem *bsys, struct BattleStruct *ctx)
+{
+    IncrementBattleScriptPtr(ctx, 1);
+    u32 side = read_battle_script_param(ctx);
+
+    int battlerId = 0;
+
+    switch (side) {
+    case BATTLER_CATEGORY_ATTACKER:
+        battlerId = ctx->attack_client;
+        break;
+    case BATTLER_CATEGORY_SWITCHED_MON:
+        battlerId = ctx->reshuffle_client;
+        break;
+    case BATTLER_CATEGORY_FORCED_OUT:
+        battlerId = ctx->defence_client;
+        break;
+    }
+
+    ctx->moveConditionsFlags[battlerId].firstTurnOut = 2;
+    ctx->client_status[battlerId] &= ~1;
+    ctx->no_reshuffle_client &= (No2Bit(battlerId) ^ ~0);
+    ctx->sel_mons_no[battlerId] = ctx->reshuffle_sel_mons_no[battlerId];
+    ctx->reshuffle_sel_mons_no[battlerId] = 6;
+
+    BattleSystem_GetBattleMon(bsys, ctx, battlerId, ctx->sel_mons_no[battlerId]);
+    ov12_02256F78(bsys, ctx, battlerId, ctx->sel_mons_no[battlerId]);
+
+    ctx->hp_temp = ctx->battlemon[1].hp;
+
+    InitSwitchWork(bsys, ctx, battlerId);
 
     return FALSE;
 }

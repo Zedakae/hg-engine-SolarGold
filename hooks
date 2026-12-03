@@ -19,7 +19,8 @@
 #0224C690
 0012 ServerHPCalc 08014DD0 2
 
-arm9 PokePicLoad 080701EC 1
+arm9 GetMonSpriteCharAndPlttNarcIdsEx 020701E4
+arm9 GetMonPicHeightBySpeciesGenderForm 020708D8
 arm9 PokeOtherFormMonsNoGet 08072634 2
 arm9 PokeIconIndexGetByMonsNumber 080741BC 3
 arm9 PokeIconCgxPatternGet 080742CC 1
@@ -99,6 +100,7 @@ arm9 CreateStarterMon_hook 020960E6 1
 0012 ServerWazaKoyuuCheck 08014944 2
 #choose target from input
 0012 ov12_022506D4 022506D4
+0012 EndTurn_CheckIfReplacementsCanBeSendOut 0224D540
 
 0012 CheckLegalMimicMove 02257D6C 1
 0012 CheckLegalMetronomeMove 02257DA4 4
@@ -161,6 +163,11 @@ arm9 CreateStarterMon_hook 020960E6 1
 0012 BtlCmd_TryFeint 02243D20 3
 0012 BtlCmd_TryPerishSong 02241A04 3
 0012 BtlCmd_Metronome 0224089C 3
+0012 BtlCmd_TryCopycat 02243A0C 3
+0012 BtlCmd_RemoveItem 02244EF8 3
+0012 BtlCmd_CheckSpikes 02241980 3
+0012 BtlCmd_CheckStealthRock 022446AC 3
+0012 BtlCmd_SwitchAndUpdateMon 0223EAA0 3
 
 #trainer data expansion
 arm9 MakeTrainerPokemonParty 08073604 3
@@ -281,7 +288,6 @@ arm9 GetBoxMonSex 0806FF90 1
 arm9 grab_sex_for_GetBoxMonData 0806EA1A 1
 
 #item time baby - 02257FA0
-0012 MoveHitUTurnHeldItemEffectCheck 080206E0 3
 #0224E1BC - after move hit effects
 0012 ServerWazaHitAfterCheckAct 080168FC 2
 # post-move effects, not necessarily on hit
@@ -300,6 +306,7 @@ arm9 GF_Snd_LoadSeqEx 02004784 2
 
 arm9 StoreFieldSysPtr 0203E028 1
 
+arm9 GetItemFieldUseFunc 02064980 2
 
 #ifdef IMPLEMENT_BDHCAM_ROUTINE
 
@@ -354,7 +361,7 @@ arm9 GrabCryNumSpeciesForm 02006A0C 2
 #endif
 
 # need another hook for this one yeah yeah
-0012 ServerDoTypeCalcMod 02251D28
+0012 ShouldUseNormalTypeEffCalc 02251C74
 0012 AITypeCalc 02252054
 0012 GrabMoveTypeForConversion2 0224DD7C 2
 
@@ -391,6 +398,7 @@ arm9 CapRareCandies 0208FEEA 1
 0012 read_battle_script_param 022454E8 1
 0012 LoadBattleSubSeqScript 0224EB9C 3
 0012 PushAndLoadBattleScript 0224EBDC 3
+0012 PopBattleScript 0224EC74 1
 
 0012 ServerInit 02248660 1
 
@@ -595,12 +603,16 @@ arm9 ScrCmd_WildBattle 02043E5C 1
 0010 TestBattle_AISelectMove 0221BEF4 2
 0010 TestBattle_AIPickCommand 022205BC 2
 0012 TestBattle_PostKOSwitchIn 02258800 2
+0012 TestBattle_ShowParty 0223E8A0 2
+0012 TestBattle_WaitMonSelection 0223E978 2
 0012 CheckTrainerMessage 02250D4C 2
 0012 BattleMessage_ExpandPlaceholders 0223CEF4
 #endif
 
 arm9 GetItemAttr_PreloadedItemData 02077DAC 2
-0012 TryUseHeldItem 0225471C 3
+0012 TryUseHeldItem_Vanilla 0225471C 3
+0012 GetNaturalGiftPower 02255890 2
+0012 GetNaturalGiftType 022558A4 2
 0012 TryFling 02255F7C 3
 
 arm9 PartyMenu_HandleUseItemOnMon 0207C288 1
@@ -631,25 +643,28 @@ arm9 PartyMenu_StartContextMenuButtonPressAnim_FromCursorObj 0207CB9C 3
 0012 BattleMessage_BufferPokemon 0223CE80
 0012 hook_GrabIllusionBoxMonForHpBar 022651AE 3
 
+#ifdef EXPAND_ROAMERS
 # roamers
 arm9 Save_CreateRoamerByID 020676EC 2
 arm9 RoamerLocationSetRandom 02067830 3
 arm9 SpeciesToRoamerIdx 020677F4 1
 arm9 ScrCmd_CreateRoamer 02045264 1
-
+#endif
 
 # encounter
-arm9 EncounterSlot_WildMonSlotRoll_Land 0224768C 0
-arm9 EncounterSlot_WildMonSlotRoll_Surfing 02247720 0
-arm9 EncounterSlot_WildMonSlotRoll_Fishing 02247764 1
-arm9 EncounterSlot_WildMonSlotRoll_RockSmash 0224779C 0
-arm9 EncounterSlot_WildMonSlotRoll_Headbutt 022477C0 0
+0002 EncounterSlot_WildMonSlotRoll_Land 0224768C 0
+0002 EncounterSlot_WildMonSlotRoll_Surfing 02247720 0
+0002 EncounterSlot_WildMonSlotRoll_Fishing 02247764 1
+0002 EncounterSlot_WildMonSlotRoll_RockSmash 0224779C 0
+0002 EncounterSlot_WildMonSlotRoll_Headbutt 022477C0 0
 
 0012 GetPokemon_CheckIfTrainer_hook 2246704 0
 0012 GetPokemon_BallBlocked_hook 02247094 0
 0012 BattleSystem_AdjustMessageForSide 0223C558 2
 
 0012 PlayerTrainerVictoryBGM_hook 0224DA9E 3
+
+arm9 FieldSystem_RestoreMapObjectsFromSave 0203B9F4 1
 
 # pc anywhere
 0001 ClearOverworldRequestFlags 021E6880 1
