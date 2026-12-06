@@ -1,8 +1,10 @@
-.include "asm/include/battle_commands.inc"
+#include "constants/battle_constants.h"
+.include "battle_commands.inc"
 
 .data
 
 _000:
+    SetCurrentMoveSwitchingStatus CURRENT_MOVE_SWITCH_DONE
     TryRestoreStatusOnSwitch BATTLER_CATEGORY_SWITCHED_MON, _007
     UpdateMonData OPCODE_SET, BATTLER_CATEGORY_SWITCHED_MON, BMON_DATA_STATUS, STATUS_NONE
 
@@ -10,16 +12,23 @@ _007:
     PrintRecallMessage BATTLER_CATEGORY_SWITCHED_MON
     Wait 
     Call BATTLE_SUBSCRIPT_PURSUIT
+    IsPursuitActive _noPursuit
+    End
+
+_noPursuit:
     CompareMonDataToValue OPCODE_NEQ, BATTLER_CATEGORY_SWITCHED_MON, BMON_DATA_HP, 0, _020
     GoTo _026
 
 _020:
+    TryActivateZeroToHero BATTLER_CATEGORY_SWITCHED_MON
     RecallPokemon BATTLER_CATEGORY_SWITCHED_MON
     Wait 
     HealthbarSlideOut BATTLER_CATEGORY_SWITCHED_MON
     Wait 
 
 _026:
+    UpdateVarFromVar OPCODE_SET, BSCRIPT_VAR_MSG_BATTLER_TEMP, BSCRIPT_VAR_BATTLER_SWITCH
+    Call BATTLE_SUBSCRIPT_TRY_CLEAR_UNNERVE
     Call BATTLE_SUBSCRIPT_TRY_CLEAR_PRIMAL_WEATHERS
     SwitchAndUpdateMon BATTLER_CATEGORY_SWITCHED_MON
     LoadPartyGaugeGraphics 
@@ -42,7 +51,7 @@ _047:
     WaitTime 72
     HealthbarSlideIn BATTLER_CATEGORY_SWITCHED_MON
     Wait 
-    Call BATTLE_SUBSCRIPT_HAZARDS_CHECK
+    SetCurrentMoveSwitchingStatus CURRENT_MOVE_NO_SWITCH
     CompareVarToValue OPCODE_GT, BSCRIPT_VAR_BATTLER_FAINTED, BATTLER_ENEMY2, _081
     UpdateVarFromVar OPCODE_FLAG_INDEX, BSCRIPT_VAR_TEMP_DATA, BSCRIPT_VAR_BATTLER_FAINTED
     UpdateVar OPCODE_LEFT_SHIFT, BSCRIPT_VAR_TEMP_DATA, 24

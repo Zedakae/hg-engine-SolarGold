@@ -1,19 +1,22 @@
-#include "../include/types.h"
 #include "../include/config.h"
 #include "../include/debug.h"
+#include "../include/types.h"
 
 #ifdef DEBUG_BATTLE_SCENARIOS
 
 #include "../include/battle.h"
-#include "../include/pokemon.h"
-#include "../include/test_battle.h"
 #include "../include/constants/file.h"
 #include "../include/constants/generated/test_battle.h"
 #include "../include/constants/item.h"
 #include "../include/constants/moves.h"
 #include "../include/constants/species.h"
+#include "../include/pokemon.h"
+#include "../include/test_battle.h"
 
 #define TEST_START_INDEX 0
+
+static u32 gTestEndIndex = TEST_BATTLE_TOTAL_TESTS;
+static BOOL overridden = FALSE;
 
 // Layout:
 //   bits 0-3:   scriptIndex[0] (0-8)
@@ -28,32 +31,39 @@ static u32 gTestBattleState = (TEST_START_INDEX << 22);
 
 static struct TestBattleScenario *sCurrentScenario = NULL;
 
-static int GetScriptIndex(int battler) {
+static int GetScriptIndex(int battler)
+{
     return (gTestBattleState >> (battler * 4)) & STATE_SCRIPT_IDX_MASK;
 }
 
-static void SetScriptIndex(int battler, int value) {
+static void SetScriptIndex(int battler, int value)
+{
     int shift = battler * 4;
     gTestBattleState = (gTestBattleState & ~(STATE_SCRIPT_IDX_MASK << shift)) | ((value & STATE_SCRIPT_IDX_MASK) << shift);
 }
 
-static void IncrementScriptIndex(int battler) {
+static void IncrementScriptIndex(int battler)
+{
     SetScriptIndex(battler, GetScriptIndex(battler) + 1);
 }
 
-static int GetCurrentTestIndex(void) {
+static int GetCurrentTestIndex(void)
+{
     return (gTestBattleState >> STATE_TEST_INDEX_SHIFT) & STATE_TEST_INDEX_MASK;
 }
 
-static void SetCurrentTestIndex(int value) {
+static void SetCurrentTestIndex(int value)
+{
     gTestBattleState = (gTestBattleState & ~(STATE_TEST_INDEX_MASK << STATE_TEST_INDEX_SHIFT)) | ((value & STATE_TEST_INDEX_MASK) << STATE_TEST_INDEX_SHIFT);
 }
 
-static BOOL IsTestComplete(void) {
+static BOOL IsTestComplete(void)
+{
     return (gTestBattleState & STATE_COMPLETE_BIT) != 0;
 }
 
-static void SetTestComplete(BOOL complete) {
+static void SetTestComplete(BOOL complete)
+{
     if (complete) {
         gTestBattleState |= STATE_COMPLETE_BIT;
     } else {
@@ -61,11 +71,13 @@ static void SetTestComplete(BOOL complete) {
     }
 }
 
-static BOOL HasMoreTests(void) {
+static BOOL HasMoreTests(void)
+{
     return (gTestBattleState & STATE_HAS_MORE_BIT) != 0;
 }
 
-static void SetHasMoreTests(BOOL hasMore) {
+static void SetHasMoreTests(BOOL hasMore)
+{
     if (hasMore) {
         gTestBattleState |= STATE_HAS_MORE_BIT;
     } else {
@@ -73,32 +85,40 @@ static void SetHasMoreTests(BOOL hasMore) {
     }
 }
 
-static void ResetScriptIndices(void) {
-    gTestBattleState &= ~0xFFFF;  // Clear bits 0-15 (all 4 script indices)
+static void ResetScriptIndices(void)
+{
+    gTestBattleState &= ~0xFFFF; // Clear bits 0-15 (all 4 script indices)
 }
 
-static void FreeCurrentScenario(void) {
+static void FreeCurrentScenario(void)
+{
     if (sCurrentScenario != NULL) {
         sys_FreeMemoryEz(sCurrentScenario);
         sCurrentScenario = NULL;
     }
 }
 
-static void AllocAndLoadScenario(void) {
+static void AllocAndLoadScenario(void)
+{
     FreeCurrentScenario();
     sCurrentScenario = sys_AllocMemory(HEAPID_DEFAULT, sizeof(struct TestBattleScenario));
     if (sCurrentScenario != NULL) {
-    int testIndex = GetCurrentTestIndex();
-    ArchiveDataLoadOfs(sCurrentScenario, ARC_CODE_ADDONS, CODE_ADDON_BATTLE_TESTS,
-                           testIndex * sizeof(struct TestBattleScenario), sizeof(struct TestBattleScenario));
+        int testIndex = GetCurrentTestIndex();
+        ReadFromNarcMemberByIdPair(sCurrentScenario, ARC_CODE_ADDONS, CODE_ADDON_BATTLE_TESTS, testIndex * sizeof(struct TestBattleScenario), sizeof(struct TestBattleScenario));
     }
 }
 
 // TODO: there is definitely some better way to do this, so that we don't need to worry if somehow this address is used by something else
-int *g_EmulatorCommunicationSendHole = (int*)0x02FFF81C;
+int *g_EmulatorCommunicationSendHole = (int *)0x02FFF81C;
 
-void LONG_CALL SendValueThroughCommunicationSendHole(int value) {
+void LONG_CALL SendValueThroughCommunicationSendHole(int value)
+{
     *g_EmulatorCommunicationSendHole = value;
+}
+
+int LONG_CALL ReadValueThroughCommunicationSendHole()
+{
+    return *g_EmulatorCommunicationSendHole;
 }
 
 struct TestBattleScenario *LONG_CALL TestBattle_GetCurrentScenario()
@@ -111,8 +131,7 @@ BOOL LONG_CALL TestBattle_HasMoreExpectations()
     if (sCurrentScenario == NULL) {
         return FALSE;
     }
-    return sCurrentScenario->expectationPassCount != MAX_EXPECTATIONS &&
-           sCurrentScenario->expectations[sCurrentScenario->expectationPassCount].expectationType != 0;
+    return sCurrentScenario->expectationPassCount != MAX_EXPECTATIONS && sCurrentScenario->expectations[sCurrentScenario->expectationPassCount].expectationType != 0;
 }
 
 /**
@@ -128,8 +147,10 @@ BOOL LONG_CALL TestBattle_HasMoreExpectations()
  * @param hp Custom HP (0 = use max)
  * @param status Status condition
  */
-static void LONG_CALL TestBattle_OverridePokemon(struct PartyPokemon *mon, u16 species, u8 level, u8 form, u16 ability, u16 item, u16 moves[4], u16 hp, u32 status)
+static void LONG_CALL TestBattle_OverridePokemon(struct PartyPokemon *mon, u16 species, u8 level, u8 form, u16 ability, u16 item, u16 moves[4], u16 hp, u32 status, const u16 furtherParams[NUM_FURTHER_TEST_PARAMS][2])
 {
+    int i;
+
     PokeParaSet(mon, species, level, 31, FALSE, 0, 0, 0);
     SetMonData(mon, MON_DATA_FORM, &form);
     SetMonData(mon, MON_DATA_ABILITY, &ability);
@@ -137,17 +158,21 @@ static void LONG_CALL TestBattle_OverridePokemon(struct PartyPokemon *mon, u16 s
     SET_MON_NATURE_OVERRIDE(mon, NATURE_HARDY);
 
     // moves
-    for (int i = 0; i < 4; i++) {
+    for (i = 0; i < 4; i++) {
         if (moves[i] != MOVE_NONE) {
             u16 move = moves[i];
             SetMonData(mon, MON_DATA_MOVE1 + i, &move);
-            u32 pp = 40;
+            u32 pp = GetMoveMaxPP(move, 0);
             SetMonData(mon, MON_DATA_MOVE1MAXPP + i, &pp);
             SetMonData(mon, MON_DATA_MOVE1PP + i, &pp);
+        } else {
+            u32 pp = 0;
+            SetMonData(mon, MON_DATA_MOVE1PP + i, &pp);
+            SetMonData(mon, MON_DATA_MOVE1MAXPP + i, &pp);
         }
     }
 
-    if (hp == 0) {
+    if (hp == FULL_HP) {
         u16 maxHP = (u16)GetMonData(mon, MON_DATA_MAXHP, NULL);
         SetMonData(mon, MON_DATA_HP, &maxHP);
     } else {
@@ -158,6 +183,15 @@ static void LONG_CALL TestBattle_OverridePokemon(struct PartyPokemon *mon, u16 s
 
     u8 friendship = 255;
     SetMonData(mon, MON_DATA_FRIENDSHIP, &friendship);
+
+    for (i = 0; i < NUM_FURTHER_TEST_PARAMS; i++) {
+        if (furtherParams[i][0] == 0) {
+            continue;
+        } else {
+            u16 param = furtherParams[i][1];
+            SetMonData(mon, furtherParams[i][0], &param);
+        }
+    }
     RecalcPartyPokemonStats(mon);
 }
 
@@ -176,9 +210,7 @@ static void LONG_CALL TestBattle_OverridePokemon(struct PartyPokemon *mon, u16 s
  * @param hp Custom HP (0 = use max)
  * @param status Status condition
  */
-static void OverridePartySlot(struct BATTLE_PARAM *bp, int partyIndex, int slot,
-                               u16 species, u8 level, u8 form, u16 ability, u16 item,
-                               u16 moves[4], u16 hp, u32 status)
+static void OverridePartySlot(struct BATTLE_PARAM *bp, int partyIndex, int slot, u16 species, u8 level, u8 form, u16 ability, u16 item, u16 moves[4], u16 hp, u32 status, const u16 furtherParams[NUM_FURTHER_TEST_PARAMS][2])
 {
     if (bp->poke_party[partyIndex] == NULL) {
         return;
@@ -186,7 +218,7 @@ static void OverridePartySlot(struct BATTLE_PARAM *bp, int partyIndex, int slot,
 
     struct PartyPokemon *mon = Party_GetMonByIndex(bp->poke_party[partyIndex], slot);
     if (mon != NULL) {
-        TestBattle_OverridePokemon(mon, species, level, form, ability, item, moves, hp, status);
+        TestBattle_OverridePokemon(mon, species, level, form, ability, item, moves, hp, status, furtherParams);
     }
 }
 
@@ -200,9 +232,9 @@ static void OverridePartySlot(struct BATTLE_PARAM *bp, int partyIndex, int slot,
  */
 void LONG_CALL TestBattle_OverrideParties(struct BATTLE_PARAM *bp)
 {
-    int testIndex = GetCurrentTestIndex();
+    u32 testIndex = GetCurrentTestIndex();
     SetTestComplete(FALSE);
-    SetHasMoreTests((testIndex + 1) < TEST_BATTLE_TOTAL_TESTS);
+    SetHasMoreTests((testIndex + 1) < gTestEndIndex);
 
     AllocAndLoadScenario();
     if (sCurrentScenario == NULL) {
@@ -214,13 +246,13 @@ void LONG_CALL TestBattle_OverrideParties(struct BATTLE_PARAM *bp)
     ResetScriptIndices();
 
     int enemyCount = 0;
-    for (int i = 0; i < 2; i++) {
+    for (int i = 0; i < 6; i++) {
         if (scenario->enemyParty[i].species != 0) {
             enemyCount++;
         }
     }
 
-    if (scenario->battleType & BATTLE_TYPE_DOUBLE) {
+    if (scenario->battleType & BATTLE_TYPE_DOUBLES) {
         bp->fight_type = BATTLE_TYPE_TRAINER | scenario->battleType;
     }
 
@@ -230,18 +262,10 @@ void LONG_CALL TestBattle_OverrideParties(struct BATTLE_PARAM *bp)
         const struct TestBattlePokemon *mon = &scenario->playerParty[slot];
 
         if (mon->species == 0) {
-            break;  // Stop at first empty slot
+            break; // Stop at first empty slot
         }
 
-        OverridePartySlot(bp, 0, slot,
-                          mon->species,
-                          mon->level,
-                          mon->form,
-                          mon->ability,
-                          mon->item,
-                          (u16*)mon->moves,
-                          mon->hp,
-                          mon->status);
+        OverridePartySlot(bp, 0, slot, mon->species, mon->level, mon->form, mon->ability, mon->item, (u16 *)mon->moves, mon->hp, mon->status, mon->furtherParams);
         playerCount++;
     }
     if (bp->poke_party[0] != NULL) {
@@ -272,15 +296,7 @@ void LONG_CALL TestBattle_OverrideParties(struct BATTLE_PARAM *bp)
             break;
         }
 
-        OverridePartySlot(bp, 1, slot,
-                          mon->species,
-                          mon->level,
-                          mon->form,
-                          mon->ability,
-                          mon->item,
-                          (u16*)mon->moves,
-                          mon->hp,
-                          mon->status);
+        OverridePartySlot(bp, 1, slot, mon->species, mon->level, mon->form, mon->ability, mon->item, (u16 *)mon->moves, mon->hp, mon->status, mon->furtherParams);
     }
 }
 
@@ -300,7 +316,7 @@ void LONG_CALL TestBattle_ApplyBattleState(struct BattleStruct *sp)
     }
 
     // In doubles, we need to ensure both battlers are properly linked to party slots
-    if (sCurrentScenario->battleType & BATTLE_TYPE_DOUBLE) {
+    if (sCurrentScenario->battleType & BATTLE_TYPE_DOUBLES) {
         // Player
         sp->sel_mons_no[BATTLER_PLAYER_FIRST] = 0;
         if (sCurrentScenario->playerParty[1].species != 0) {
@@ -331,11 +347,10 @@ void LONG_CALL TestBattle_ApplyBattleState(struct BattleStruct *sp)
             sp->battlemon[battlerId].condition2 |= mon->condition2;
 
             if (mon->condition2 & STATUS2_RECHARGE) {
-                sp->battlemon[battlerId].moveeffect.rechargeCount = 2;  // Skip 1 turn
+                sp->battlemon[battlerId].moveeffect.rechargeCount = 2; // Skip 1 turn
 
                 // lock choice item to first move
-                if (mon->item == ITEM_CHOICE_BAND || mon->item == ITEM_CHOICE_SPECS || mon->item == ITEM_CHOICE_SCARF)
-                {
+                if (mon->item == ITEM_CHOICE_BAND || mon->item == ITEM_CHOICE_SPECS || mon->item == ITEM_CHOICE_SCARF) {
                     sp->battlemon[battlerId].moveeffect.moveNoChoice = mon->moves[0];
                 }
             }
@@ -363,11 +378,10 @@ void LONG_CALL TestBattle_ApplyBattleState(struct BattleStruct *sp)
             sp->battlemon[battlerId].condition2 |= mon->condition2;
 
             if (mon->condition2 & STATUS2_RECHARGE) {
-                sp->battlemon[battlerId].moveeffect.rechargeCount = 2;  // Skip 1 turn
+                sp->battlemon[battlerId].moveeffect.rechargeCount = 2; // Skip 1 turn
 
                 // lock choice item to first move
-                if (mon->item == ITEM_CHOICE_BAND || mon->item == ITEM_CHOICE_SPECS || mon->item == ITEM_CHOICE_SCARF)
-                {
+                if (mon->item == ITEM_CHOICE_BAND || mon->item == ITEM_CHOICE_SPECS || mon->item == ITEM_CHOICE_SCARF) {
                     sp->battlemon[battlerId].moveeffect.moveNoChoice = mon->moves[0];
                 }
             }
@@ -406,7 +420,7 @@ static BOOL LONG_CALL TestBattle_TestComplete()
         return FALSE;
     }
 
-    int maxBattlers = (sCurrentScenario->battleType & BATTLE_TYPE_DOUBLE) ? 4 : 2;
+    int maxBattlers = (sCurrentScenario->battleType & BATTLE_TYPE_DOUBLES) ? 4 : 2;
     for (int i = 0; i < maxBattlers; i++) {
         const struct BattleAction *script;
         int battlerIndex = (i == BATTLER_PLAYER_FIRST || i == BATTLER_ENEMY_FIRST) ? 0 : 1;
@@ -460,6 +474,15 @@ BOOL LONG_CALL TestBattle_IsComplete()
 
 void LONG_CALL TestBattle_QueueNextTest()
 {
+    if (!overridden) {
+        u32 value = ReadValueThroughCommunicationSendHole();
+        u32 currentIndex = value & 0xFFFF;
+        // debug_printf("First test index: %d\n", currentIndex);
+        SetCurrentTestIndex(currentIndex);
+        gTestEndIndex = value >> 16;
+        // debug_printf("Last test index: %d\n", gTestEndIndex - 1);
+        overridden = TRUE;
+    }
     if (IsTestComplete()) {
         SetCurrentTestIndex(GetCurrentTestIndex() + 1);
         SetTestComplete(FALSE);
@@ -533,12 +556,13 @@ void LONG_CALL TestBattle_GetAIScriptedMove(int battlerId, u8 *moveSlot, u8 *tar
 
 /**
  * @brief AI move selection for test battles
-  *
+ *
  * @param bsys Battle system pointer
  * @param battler The battler making the decision (1 or 3 for enemies in doubles)
  * @return The move slot (0-3) to use
  */
-u8 LONG_CALL TestBattle_AISelectMove(struct BattleSystem *bsys, int battler) {
+u8 LONG_CALL TestBattle_AISelectMove(struct BattleSystem *bsys, int battler)
+{
     u8 moveSlot = 0;
     u8 target = 0;
     TestBattle_GetAIScriptedMove(battler, &moveSlot, &target);
@@ -557,16 +581,16 @@ u8 LONG_CALL TestBattle_AISelectMove(struct BattleSystem *bsys, int battler) {
 int LONG_CALL TestBattle_AIPickCommand(struct BattleSystem *bsys, int battler)
 {
     if (battler == BATTLER_PLAYER_FIRST || battler == BATTLER_PLAYER_SECOND) {
-        return 1;  // FIGHT
+        return 1; // FIGHT
     }
 
     if (sCurrentScenario == NULL) {
-        return 1;  // FIGHT
+        return 1; // FIGHT
     }
 
     // Add safety check for bsys and sp
     if (bsys == NULL || bsys->sp == NULL) {
-        return 1;  // FIGHT
+        return 1; // FIGHT
     }
 
     // Determine which script array and index to use
@@ -582,13 +606,13 @@ int LONG_CALL TestBattle_AIPickCommand(struct BattleSystem *bsys, int battler)
     TestBattle_CheckScriptCompletion();
 
     if (IsTestComplete()) {
-        return 1;  // will be ignored as battle ends
+        return 1; // will be ignored as battle ends
     }
 
     int scriptIndex = GetScriptIndex(battler);
 
     if (scriptIndex >= AI_SCRIPT_MAX_MOVES) {
-        return 1;  // FIGHT
+        return 1; // FIGHT
     }
 
     struct BattleAction action = script[scriptIndex];
@@ -597,16 +621,166 @@ int LONG_CALL TestBattle_AIPickCommand(struct BattleSystem *bsys, int battler)
         u8 partySlot = action.action - ACTION_SWITCH_SLOT_0;
         bsys->sp->ai_reshuffle_sel_mons_no[battler] = partySlot;
         IncrementScriptIndex(battler);
-        return 3;  // SWITCH
+        return 3; // SWITCH
     }
 
-    return 1;  // FIGHT
+    return 1; // FIGHT
 }
 
 // send out pokemon in order
-int LONG_CALL TestBattle_PostKOSwitchIn(struct BattleSystem *bsys, int battler)
+int LONG_CALL TestBattle_PostKOSwitchIn(struct BattleSystem *bsys UNUSED, int battler UNUSED)
 {
     return 6;
+}
+
+static BOOL TestBattle_IsPartySlotAlreadyActive(struct BattleSystem *bsys, struct BattleStruct *ctx, int battler, int partySlot)
+{
+    int maxBattlers = BattleWorkClientSetMaxGet(bsys);
+    u8 side = IsClientEnemy(bsys, battler);
+
+    for (int other = 0; other < maxBattlers; other++) {
+        if (IsClientEnemy(bsys, other) != side) {
+            continue;
+        }
+        if (ctx->sel_mons_no[other] == partySlot) {
+            return TRUE;
+        }
+
+        if (other != battler && ctx->reshuffle_sel_mons_no[other] == partySlot) {
+            return TRUE;
+        }
+    }
+
+    return FALSE;
+}
+
+static int TestBattle_FindNextLivePartySlot(struct BattleSystem *bsys, struct BattleStruct *ctx, int battler)
+{
+    int partyCount = BattleWorkPokeCountGet(bsys, battler);
+
+    for (int partySlot = 0; partySlot < partyCount; partySlot++) {
+        struct PartyPokemon *mon = BattleWorkPokemonParamGet(bsys, battler, partySlot);
+
+        if (GetMonData(mon, MON_DATA_HP, NULL) == 0) {
+            continue;
+        }
+
+        if (GetMonData(mon, MON_DATA_SPECIES_OR_EGG, NULL) == SPECIES_NONE) {
+            continue;
+        }
+
+        if (GetMonData(mon, MON_DATA_SPECIES_OR_EGG, NULL) == SPECIES_EGG) {
+            continue;
+        }
+
+        if (TestBattle_IsPartySlotAlreadyActive(bsys, ctx, battler, partySlot)) {
+            continue;
+        }
+
+        return partySlot;
+    }
+
+    return 6;
+}
+
+static BOOL TestBattle_ShouldAutoSelectKOSwitch(struct BattleSystem *bsys, struct BattleStruct *ctx, int battler)
+{
+    return sCurrentScenario != NULL
+        //&& (battler == BATTLER_PLAYER_FIRST || battler == BATTLER_PLAYER_SECOND) // do it for all
+        && (ctx->client_status[battler] & 1)
+        && TestBattle_FindNextLivePartySlot(bsys, ctx, battler) != 6;
+}
+
+BOOL LONG_CALL TestBattle_ShowParty(struct BattleSystem *bsys, struct BattleStruct *ctx)
+{
+    int promptedBattlers = 0;
+    int maxBattlers = BattleWorkClientSetMaxGet(bsys);
+
+    IncrementBattleScriptPtr(ctx, 1);
+
+    for (int battler = 0; battler < maxBattlers; battler++) {
+        if (ctx->client_status[battler] & 1) {
+            promptedBattlers |= MaskOfFlagNo(battler);
+            if (!TestBattle_ShouldAutoSelectKOSwitch(bsys, ctx, battler)) {
+                BattleController_EmitShowMonList(bsys, ctx, battler, 1, 0, 6);
+            }
+        }
+    }
+
+    for (int battler = 0; battler < maxBattlers; battler++) {
+        if (BattleTypeGet(bsys) == (BATTLE_TYPE_TRAINER | BATTLE_TYPE_DOUBLES | BATTLE_TYPE_LINK)) {
+            int partner = BattleWorkPartnerClientNoGet(bsys, battler);
+            if (!(promptedBattlers & MaskOfFlagNo(battler)) && !(promptedBattlers & MaskOfFlagNo(partner))) {
+                promptedBattlers |= MaskOfFlagNo(battler);
+                BattleController_EmitShowWaitMessage(bsys, battler);
+            }
+        } else if (!(promptedBattlers & MaskOfFlagNo(battler))) {
+            BattleController_EmitShowWaitMessage(bsys, battler);
+        }
+    }
+
+    for (int battler = 0; battler < maxBattlers; battler++) {
+        if (ctx->client_status[battler] & 1) {
+            ctx->reshuffle_client = battler;
+            break;
+        }
+    }
+
+    return FALSE;
+}
+
+BOOL LONG_CALL TestBattle_WaitMonSelection(struct BattleSystem *bsys, struct BattleStruct *ctx)
+{
+    int maxBattlers = BattleWorkClientSetMaxGet(bsys);
+    int switchCnt = 0;
+    u8 autoSelected[CLIENT_MAX] = { 0 };
+
+    for (int battler = 0; battler < maxBattlers; battler++) {
+        if (ctx->client_status[battler] & 1) {
+            switchCnt++;
+        }
+    }
+
+    for (int battler = 0; battler < maxBattlers; battler++) {
+        if (!(ctx->client_status[battler] & 1)) {
+            continue;
+        }
+
+        int selectedSlot = TestBattle_FindNextLivePartySlot(bsys, ctx, battler);
+        if (TestBattle_ShouldAutoSelectKOSwitch(bsys, ctx, battler)) {
+            ctx->reshuffle_sel_mons_no[battler] = selectedSlot;
+            autoSelected[battler] = TRUE;
+            switchCnt--;
+            continue;
+        }
+
+        if (BattleBuffer_GetNext(ctx, battler)) {
+            ctx->reshuffle_sel_mons_no[battler] = ctx->server_buffer[battler][0] - 1;
+            switchCnt--;
+            if (!(ctx->server_status_flag2 & (MaskOfFlagNo(battler) << BATTLE_STATUS_FAINTED_SHIFT))) {
+                ctx->server_status_flag2 |= MaskOfFlagNo(battler) << BATTLE_STATUS_FAINTED_SHIFT;
+                BattleController_EmitShowWaitMessage(bsys, battler);
+            }
+        }
+    }
+
+    if (switchCnt == 0) {
+        for (int battler = 0; battler < maxBattlers; battler++) {
+            if (ctx->client_status[battler] & 1) {
+                if (autoSelected[battler]) {
+                    ov12_0223BDDC(bsys, battler, ctx->reshuffle_sel_mons_no[battler] + 1);
+                } else if (BattleBuffer_GetNext(ctx, battler)) {
+                    ov12_0223BDDC(bsys, battler, ctx->server_buffer[battler][0]);
+                }
+            }
+        }
+        ctx->server_status_flag2 &= 0xf0ffffff;
+        IncrementBattleScriptPtr(ctx, 1);
+    }
+
+    ctx->battle_progress_flag = 1;
+
+    return FALSE;
 }
 
 /**
@@ -621,15 +795,33 @@ int LONG_CALL TestBattle_PostKOSwitchIn(struct BattleSystem *bsys, int battler)
 void LONG_CALL TestBattle_autoSelectPlayerMoves(struct BattleSystem *bsys, struct BattleStruct *ctx)
 {
     if (ctx->server_seq_no != CONTROLLER_COMMAND_SELECTION_SCREEN_INPUT) {
-        return;  // Not in input phase
+        return; // Not in input phase
     }
 
     if (ctx->com_seq_no[0] != SSI_STATE_SELECT_COMMAND_INIT) {
-        return;  // Already processed or not ready
+        return; // Already processed or not ready
     }
 
     if (sCurrentScenario == NULL) {
         return;
+    }
+
+    if (GetScriptIndex(0) == 0) {
+        int maxBattlers = BattleWorkClientSetMaxGet(bsys);
+
+        for (int battlerId = 0; battlerId < maxBattlers; battlerId++) {
+            int partySlot = ctx->sel_mons_no[battlerId];
+            const struct TestBattlePokemon *mon;
+
+            if (BATTLER_IS_ENEMY(battlerId)) {
+                mon = &sCurrentScenario->enemyParty[partySlot];
+            } else {
+                mon = &sCurrentScenario->playerParty[partySlot];
+            }
+
+            ctx->battlemon[battlerId].tera_type = mon->teraType;
+            ctx->battlemon[battlerId].is_currently_terastallized = mon->isTerastallized;
+        }
     }
 
     TestBattle_CheckScriptCompletion();
@@ -670,7 +862,7 @@ void LONG_CALL TestBattle_autoSelectPlayerMoves(struct BattleSystem *bsys, struc
         }
     }
 
-    if (BattleTypeGet(bsys) & BATTLE_TYPE_DOUBLE) {
+    if (BattleTypeGet(bsys) & BATTLE_TYPE_DOUBLES) {
         const struct BattleAction *script1 = sCurrentScenario->playerScript[1];
         int scriptIndex2 = GetScriptIndex(2);
 

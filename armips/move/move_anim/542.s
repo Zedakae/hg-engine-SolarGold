@@ -3,11 +3,6 @@
 
 .include "armips/include/animscriptcmd.s"
 
-.include "asm/include/abilities.inc"
-.include "asm/include/items.inc"
-.include "asm/include/species.inc"
-.include "asm/include/moves.inc"
-
 .create "build/move/move_anim/0_542", 0
 
 a010_542:
@@ -28,7 +23,7 @@ a010_542:
     playsepan 2107, 117
     addparticle 2, 1, 4
     shadetargetmon 0, 0, 0 //make the target black
-    shaketargetmon 5, 3 //shake 'em a bit
+    shaketargetmon 5, 3 //shake em a bit
     waitparticle
 
     unloadparticle 0

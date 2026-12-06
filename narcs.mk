@@ -3,17 +3,40 @@
 # NARC_FILES handles prereqs for move_narc
 # MSGDATA_COMPILETIME_DEPENDENCIES handles prereqs for msgdata
 
+BABYMONS_TARGET := $(FILESYS)/poketool/personal/pms.narc
+BABYMONS_DEPENDENCIES := data/BabyMons.c
+BABYMONS_OBJS := $(patsubst data/%.c,build/%.o,$(BABYMONS_DEPENDENCIES))
+BABYMONS_BIN := $(patsubst data/%.c,build/%.bin,$(BABYMONS_DEPENDENCIES))
+
+$(BABYMONS_BIN): $(BABYMONS_DEPENDENCIES)
+	$(CC) $(CFLAGS) -c $< -o $(BABYMONS_OBJS)
+	$(OBJCOPY) -O binary $(BABYMONS_OBJS) $@
+
+NARC_FILES += $(BABYMONS_BIN)
+
+
 MSGDATA_DIR := $(BUILD)/text
 MSGDATA_NARC := $(BUILD_NARC)/msg_data.narc
 MSGDATA_TARGET := $(FILESYS)/a/0/2/7
 MSGDATA_DEPENDENCIES_DIR := data/text
-MSGDATA_DEPENDENCIES := $(wildcard $(MSGDATA_DEPENDENCIES_DIR)/*)
+MSGDATA_DEPENDENCIES_DIR_2 := $(MSGDATA_DEPENDENCIES_DIR)/custom
+
+# each archive's original encryption key so msgenc reproduces the rom's headers
+MSGDATA_KEYS := $(MSGDATA_DEPENDENCIES_DIR)/keys.csv
+
+# archives hg-engine itself edits or adds are always built
+MSGDATA_ENGINE_DEPENDENCIES := $(wildcard $(MSGDATA_DEPENDENCIES_DIR)/*.txt)
+MSGDATA_VANILLA_DEPENDENCIES := $(wildcard $(MSGDATA_DEPENDENCIES_DIR_2)/*.txt)
+
+MSGDATA_DEPENDENCIES := $(MSGDATA_ENGINE_DEPENDENCIES) $(MSGDATA_VANILLA_DEPENDENCIES)
+
 MSGDATA_COMPILETIME_DEPENDENCIES_DIR := $(BUILD)/rawtext
+
 #MSGDATA_COMPILETIME_DEPENDENCIES := $(wildcard $(MSGDATA_COMPILETIME_DEPENDENCIES_DIR)/*.txt)
 CHARMAP := charmap.txt
 
 
-$(BUILD)/rawtext/%.txt: $(BUILD_NARC)/a011.narc $(BUILD_NARC)/a055.narc $(BUILD_NARC)/mondata.narc $(BUILD_NARC)/trainer_text_map.narc scripts/msg_cat.py
+$(BUILD)/rawtext/%.txt: $(BUILD_NARC)/a011.narc $(BUILD_NARC)/a055.narc $(BUILD_NARC)/personal.narc $(BUILD_NARC)/trainer_text_map.narc scripts/msg_cat.py
 	$(PYTHON) scripts/msg_cat.py $(BUILD)/rawtext
 
 # actual msgdata rule at bottom to allow MSGDATA_COMPILETIME_DEPENDENCIES to be fully defined
@@ -30,9 +53,11 @@ BATTLEHUD_DEPENDENCIES := $(wildcard $(BATTLEHUD_DEPENDENCIES_DIR)/*)
 $(BATTLEHUD_NARC): $(BATTLEHUD_DEPENDENCIES)
 	$(NARCHIVE) extract $(BATTLEHUD_TARGET) -o $(BATTLEHUD_DIR) -nf
 	for file in $(BATTLEHUD_DEPENDENCIES_DIR)/*.png; do \
-		$(GFX) $$file $(BATTLEHUD_DEPENDENCIES_DIR)/$$(basename $$file .png).NCGR -bitdepth 8; \
+		BITDEPTH=8; \
+		if [ "$$(basename $$file)" = "7_362.png" ]; then BITDEPTH=4; fi; \
+		$(GFX) $$file $(BATTLEHUD_DEPENDENCIES_DIR)/$$(basename $$file .png).NCGR -bitdepth $$BITDEPTH; \
 		$(GFX) $(BATTLEHUD_DEPENDENCIES_DIR)/$$(basename $$file .png).NCGR $(BATTLEHUD_DEPENDENCIES_DIR)/$$(basename $$file .png).NCGR.lz; \
-		$(GFX) $$file $(BATTLEHUD_DEPENDENCIES_DIR)/$$(basename $$file .png).NCLR -bitdepth 8; \
+		$(GFX) $$file $(BATTLEHUD_DEPENDENCIES_DIR)/$$(basename $$file .png).NCLR -bitdepth $$BITDEPTH; \
 		mv $(BATTLEHUD_DEPENDENCIES_DIR)/$$(basename $$file .png).NCGR.lz $(BATTLEHUD_DIR)/$$(basename $$file .png); \
 		export FILENAME_TEMP=$$(basename $$file); \
 		mv $(BATTLEHUD_DEPENDENCIES_DIR)/$$(basename $$file .png).NCLR $(BATTLEHUD_DIR)/7_$$(($$(basename $${FILENAME_TEMP#*_} .png)+1)); \
@@ -53,15 +78,22 @@ NARC_FILES += $(BATTLEHUD_NARC)
 MOVEDATA_DIR := $(BUILD)/a011
 MOVEDATA_NARC := $(BUILD_NARC)/a011.narc
 MOVEDATA_TARGET := $(FILESYS)/a/0/1/1
-MOVEDATA_DEPENDENCIES := armips/data/moves.s
+MOVEDATA_BUILD := $(BUILD)/moves
+MOVEDATA_DEPENDENCIES := data/Moves.c include/move_data.h include/config.h $(MOVEDATAGEN)
 MOVEDATA_NAMES_DIR := $(BUILD)/rawtext/750 $(BUILD)/rawtext/751 $(BUILD)/rawtext/003 $(BUILD)/rawtext/749
 
 $(MOVEDATA_NARC): $(MOVEDATA_DEPENDENCIES)
-	$(ARMIPS) $^
+	mkdir -p $(MOVEDATA_BUILD)
+	mkdir -p $(BUILD_NARC)
+	rm -rf $(MOVEDATA_DIR)
+	mkdir -p $(MOVEDATA_DIR)
+	rm -rf $(BUILD)/rawtext/750 $(BUILD)/rawtext/751 $(BUILD)/rawtext/003 $(BUILD)/rawtext/749
+	mkdir -p $(MOVEDATA_NAMES_DIR)
+	$(MOVEDATAGEN) $(MOVEDATA_DIR) $(BUILD)/rawtext
 	$(NARCHIVE) create $@ $(MOVEDATA_DIR) -nf
 
 NARC_FILES += $(MOVEDATA_NARC)
-REQUIRED_DIRECTORIES += $(MOVEDATA_DIR) $(MOVEDATA_NAMES_DIR)
+REQUIRED_DIRECTORIES += $(MOVEDATA_DIR) $(MOVEDATA_NAMES_DIR) $(MOVEDATA_BUILD)
 MSGDATA_COMPILETIME_DEPENDENCIES += $(BUILD)/rawtext/750.txt $(BUILD)/rawtext/751.txt $(BUILD)/rawtext/003.txt $(BUILD)/rawtext/749.txt
 
 MOVEPARTICLES_DIR := $(BUILD)/a029
@@ -93,9 +125,9 @@ NARC_FILES += $(OPENDEMO_NARC)
 
 
 MONDATA_DIR := $(BUILD)/a002
-MONDATA_NARC := $(BUILD_NARC)/mondata.narc
+MONDATA_NARC := $(BUILD_NARC)/personal.narc
 MONDATA_TARGET := $(FILESYS)/a/0/0/2
-MONDATA_DEPENDENCIES := armips/data/mondata.s
+MONDATA_DEPENDENCIES := data/Species.c include/species_data.h include/config.h $(SPECIESDATAGEN)
 MONDATA_NAMES_DIR := $(BUILD)/rawtext/237 $(BUILD)/rawtext/238 $(BUILD)/rawtext/817
 MONDATA_DESCRIPTIONS_DIR := $(BUILD)/rawtext/803
 MONDATA_CLASSIFICATIONS_DIR := $(BUILD)/rawtext/816 $(BUILD)/rawtext/823
@@ -103,23 +135,28 @@ MONDATA_HEIGHTS_DIR := $(BUILD)/rawtext/814 $(BUILD)/rawtext/815
 MONDATA_WEIGHTS_DIR := $(BUILD)/rawtext/812 $(BUILD)/rawtext/813
 
 $(MONDATA_NARC): $(MONDATA_DEPENDENCIES)
-	$(ARMIPS) armips/data/mondata.s
+	mkdir -p $(BUILD_NARC)
+	rm -rf $(MONDATA_DIR)
+	mkdir -p $(MONDATA_DIR)
+	rm -rf $(MONDATA_NAMES_DIR) $(MONDATA_DESCRIPTIONS_DIR) $(MONDATA_CLASSIFICATIONS_DIR) $(MONDATA_HEIGHTS_DIR) $(MONDATA_WEIGHTS_DIR)
+	mkdir -p $(MONDATA_NAMES_DIR) $(MONDATA_DESCRIPTIONS_DIR) $(MONDATA_CLASSIFICATIONS_DIR) $(MONDATA_HEIGHTS_DIR) $(MONDATA_WEIGHTS_DIR)
+	$(SPECIESDATAGEN) $(MONDATA_DIR) $(BUILD)/rawtext
 	$(NARCHIVE) create $@ $(MONDATA_DIR) -nf
 
 NARC_FILES += $(MONDATA_NARC)
 REQUIRED_DIRECTORIES += $(MONDATA_DIR) $(MONDATA_NAMES_DIR) $(MONDATA_DESCRIPTIONS_DIR) $(MONDATA_CLASSIFICATIONS_DIR) $(MONDATA_HEIGHTS_DIR) $(MONDATA_WEIGHTS_DIR)
-MSGDATA_COMPILETIME_DEPENDENCIES += $(BUILD)/rawtext/237.txt $(BUILD)/rawtext/238.txt $(BUILD)/rawtext/803.txt $(BUILD)/rawtext/812.txt $(BUILD)/rawtext/813.txt $(BUILD)/rawtext/814.txt $(BUILD)/rawtext/815.txt $(BUILD)/rawtext/817.txt $(BUILD)/rawtext/823.txt
+MSGDATA_COMPILETIME_DEPENDENCIES += $(BUILD)/rawtext/237.txt $(BUILD)/rawtext/238.txt $(BUILD)/rawtext/803.txt $(BUILD)/rawtext/812.txt $(BUILD)/rawtext/813.txt $(BUILD)/rawtext/814.txt $(BUILD)/rawtext/815.txt $(BUILD)/rawtext/816.txt $(BUILD)/rawtext/817.txt $(BUILD)/rawtext/823.txt
 
 
 SPRITEOFFSETS_DIR := $(BUILD)/a180
 SPRITEOFFSETS_NARC := $(BUILD_NARC)/spriteoffsets.narc
 SPRITEOFFSETS_TARGET := $(FILESYS)/a/1/8/0
-SPRITEOFFSETS_DEPENDENCIES := armips/data/spriteoffsets.s
+SPRITEOFFSETS_DEPENDENCIES := data/SpriteOffsets.c
+SPRITEOFFSETS_OBJS := $(patsubst data/%.c,build/%.o,$(SPRITEOFFSETS_DEPENDENCIES))
 
 $(SPRITEOFFSETS_NARC): $(SPRITEOFFSETS_DEPENDENCIES)
-	$(NARCHIVE) extract $(SPRITEOFFSETS_TARGET) -o $(SPRITEOFFSETS_DIR) -nf
-	$(ARMIPS) $^
-	$(NARCHIVE) create $@ $(SPRITEOFFSETS_DIR) -nf
+	$(CC) $(CFLAGS) -c $(SPRITEOFFSETS_DEPENDENCIES) -o $(SPRITEOFFSETS_OBJS)
+	$(O2NARC) $(SPRITEOFFSETS_OBJS) $@ -n
 
 NARC_FILES += $(SPRITEOFFSETS_NARC)
 
@@ -127,11 +164,12 @@ NARC_FILES += $(SPRITEOFFSETS_NARC)
 HEIGHT_DIR := $(BUILD)/a005
 HEIGHT_NARC := $(BUILD_NARC)/heighttable.narc
 HEIGHT_TARGET := $(FILESYS)/a/0/0/5
-HEIGHT_DEPENDENCIES := armips/data/heighttable.s
+HEIGHT_DEPENDENCIES := data/HeightTable.c
+HEIGHT_OBJS := $(patsubst data/%.c,build/%.o,$(HEIGHT_DEPENDENCIES))
 
 $(HEIGHT_NARC): $(HEIGHT_DEPENDENCIES)
-	$(ARMIPS) $^
-	$(NARCHIVE) create $@ $(HEIGHT_DIR) -nf
+	$(CC) $(CFLAGS) -c $(HEIGHT_DEPENDENCIES) -o $(HEIGHT_OBJS)
+	$(O2NARC) $(HEIGHT_OBJS) $@ -n
 
 NARC_FILES += $(HEIGHT_NARC)
 REQUIRED_DIRECTORIES += $(HEIGHT_DIR)
@@ -140,40 +178,45 @@ REQUIRED_DIRECTORIES += $(HEIGHT_DIR)
 DEXAREA_DIR := $(BUILD)/a133
 DEXAREA_NARC := $(BUILD_NARC)/dexareas.narc
 DEXAREA_TARGET := $(FILESYS)/a/1/3/3
-DEXAREA_RAWDATA_DIR := rawdata/files_from_a133
-DEXAREA_DEPENDENCIES := armips/data/pokedex/areadata.s
+DEXAREA_DEPENDENCIES := data/PokedexArea.c include/pokedex_archive_data.h include/constants/pokedex.h $(POKEDEXDATAGEN)
 
 $(DEXAREA_NARC): $(DEXAREA_DEPENDENCIES)
-	$(ARMIPS) $^
-	cp -r $(DEXAREA_RAWDATA_DIR)/. $(DEXAREA_DIR)
+	mkdir -p $(BUILD_NARC)
+	rm -rf $(DEXAREA_DIR)
+	mkdir -p $(DEXAREA_DIR)
+	$(POKEDEXDATAGEN) a133 $(DEXAREA_DIR)
 	$(NARCHIVE) create $@ $(DEXAREA_DIR) -nf
 
 NARC_FILES += $(DEXAREA_NARC)
 REQUIRED_DIRECTORIES += $(DEXAREA_DIR)
 
 
-DEXSORT_DIR := a214
+DEXSORT_DIR := $(BUILD)/a214
 DEXSORT_NARC := $(BUILD_NARC)/a214.narc
 DEXSORT_TARGET := $(FILESYS)/a/2/1/4
-DEXSORT_DEPENDENCIES := armips/data/pokedex/pokedexdata.s
+DEXSORT_DEPENDENCIES := data/PokedexSort.c include/pokedex_archive_data.h $(POKEDEXDATAGEN) $(SPECIESDATAGEN) data/Species.c include/species_data.h
 
 $(DEXSORT_NARC): $(DEXSORT_DEPENDENCIES)
+	mkdir -p $(BUILD_NARC)
+	rm -rf $(DEXSORT_DIR)
 	mkdir -p $(DEXSORT_DIR)
-	$(ARMIPS) $^
+	$(SPECIESDATAGEN) --pokedex-sort $(DEXSORT_DIR)
+	$(POKEDEXDATAGEN) a214 $(DEXSORT_DIR)
 	$(NARCHIVE) create $@ $(DEXSORT_DIR) -nf
-	rm -r $(DEXSORT_DIR)
 
 NARC_FILES += $(DEXSORT_NARC)
+REQUIRED_DIRECTORIES += $(DEXSORT_DIR)
 
 
 EVOS_DIR := $(BUILD)/a034
 EVOS_NARC := $(BUILD_NARC)/a034.narc
 EVOS_TARGET := $(FILESYS)/a/0/3/4
-EVOS_DEPENDENCIES := armips/data/evodata.s
+EVOS_DEPENDENCIES := data/Evolutions.c
+EVOS_OBJS := $(patsubst data/%.c,$(BUILD)/%.o,$(EVOS_DEPENDENCIES))
 
 $(EVOS_NARC): $(EVOS_DEPENDENCIES)
-	$(ARMIPS) $^
-	$(NARCHIVE) create $@ $(EVOS_DIR) -nf
+	$(CC) $(CFLAGS) -c $(EVOS_DEPENDENCIES) -o $(EVOS_OBJS)
+	$(O2NARC) $(EVOS_OBJS) $@ -n
 
 NARC_FILES += $(EVOS_NARC)
 REQUIRED_DIRECTORIES += $(EVOS_DIR)
@@ -182,10 +225,15 @@ REQUIRED_DIRECTORIES += $(EVOS_DIR)
 REGIONALDEX_DIR := $(BUILD)/a138
 REGIONALDEX_NARC := $(BUILD_NARC)/a138.narc
 REGIONALDEX_TARGET := $(FILESYS)/a/1/3/8
-REGIONALDEX_DEPENDENCIES := armips/data/regionaldex.s
+REGIONALDEX_DEPENDENCIES := data/RegionalDex.c include/types.h include/config.h include/constants/species.h tools/narcpy.py
+REGIONALDEX_OBJS := $(BUILD)/RegionalDex.o
+REGIONALDEX_BIN := $(REGIONALDEX_DIR)/pokezukan.bin
 
 $(REGIONALDEX_NARC): $(REGIONALDEX_DEPENDENCIES)
-	$(ARMIPS) $^
+	rm -rf $(REGIONALDEX_DIR)
+	mkdir -p $(REGIONALDEX_DIR)
+	$(CC) $(CFLAGS) -c data/RegionalDex.c -o $(REGIONALDEX_OBJS)
+	$(OBJCOPY) -O binary $(REGIONALDEX_OBJS) $(REGIONALDEX_BIN)
 	$(NARCHIVE) create $@ $(REGIONALDEX_DIR) -nf
 
 NARC_FILES += $(REGIONALDEX_NARC)
@@ -198,12 +246,10 @@ TRAINERDATA_NARC := $(BUILD_NARC)/a055.narc
 TRAINERDATA_NARC_2 := $(BUILD_NARC)/a056.narc
 TRAINERDATA_TARGET := $(FILESYS)/a/0/5/5
 TRAINERDATA_TARGET_2 := $(FILESYS)/a/0/5/6
-TRAINERDATA_DEPENDENCIES := armips/data/trainers/trainers.s
+TRAINERDATA_DEPENDENCIES := $(BUILD)/trainers/.generated
 TRAINERDATA_TRAINER_NAMES_DIR := $(BUILD)/rawtext/729
 
 $(TRAINERDATA_NARC): $(TRAINERDATA_DEPENDENCIES)
-	$(PYTHON) scripts/validate_trainers_s.py $(TRAINERDATA_DEPENDENCIES)
-	$(ARMIPS) $^
 	$(NARCHIVE) create $@ $(TRAINERDATA_DIR) -nf
 	$(NARCHIVE) create $(TRAINERDATA_NARC_2) $(TRAINERDATA_DIR_2) -nf
 
@@ -218,18 +264,23 @@ TRAINERTEXT_NARC := $(BUILD_NARC)/trainer_text_map.narc
 TRAINERTEXT_NARC_2 := $(BUILD_NARC)/trainer_text_offsets.narc
 TRAINERTEXT_TARGET := $(FILESYS)/a/0/5/7
 TRAINERTEXT_TARGET_2 := $(FILESYS)/a/1/3/1
-TRAINERTEXT_DEPENDENCIES := armips/data/trainers/trainertext.s
+TRAINERTEXT_DEPENDENCIES := $(BUILD)/trainers/.generated
 
 $(TRAINERTEXT_NARC): $(TRAINERTEXT_DEPENDENCIES)
-	touch $(TRAINERTEXT_DIR)/7_0
-	$(ARMIPS) $^
-	$(PYTHON) scripts/trainer_text.py
 	$(NARCHIVE) create $(TRAINERTEXT_NARC) $(TRAINERTEXT_DIR)
 	$(NARCHIVE) create $(TRAINERTEXT_NARC_2) $(TRAINERTEXT_DIR_2)
 
 NARC_FILES += $(TRAINERTEXT_NARC)
 REQUIRED_DIRECTORIES += $(TRAINERTEXT_DIR) $(TRAINERTEXT_DIR_2) $(BUILD)/rawtext/728
 MSGDATA_COMPILETIME_DEPENDENCIES += $(BUILD)/rawtext/728.txt
+
+$(BUILD)/trainers/.generated: data/Trainers.c include/trainer_data.h include/constants/trainerclass.h include/constants/pokemon.h $(TRAINERDATAGEN)
+	mkdir -p $(BUILD)/trainers
+	mkdir -p $(BUILD_NARC)
+	rm -rf $(TRAINERDATA_DIR) $(TRAINERDATA_DIR_2) $(TRAINERTEXT_DIR) $(TRAINERTEXT_DIR_2) $(BUILD)/rawtext/728 $(BUILD)/rawtext/729
+	mkdir -p $(TRAINERDATA_DIR) $(TRAINERDATA_DIR_2) $(TRAINERTEXT_DIR) $(TRAINERTEXT_DIR_2) $(BUILD)/rawtext/728 $(BUILD)/rawtext/729
+	$(TRAINERDATAGEN) $(TRAINERDATA_DIR) $(TRAINERDATA_DIR_2) $(TRAINERTEXT_DIR) $(TRAINERTEXT_DIR_2) $(BUILD)/rawtext
+	touch $@
 
 #FOOTPRINTS_DIR := $(BUILD)/a069
 FOOTPRINTS_NARC := $(BUILD_NARC)/a069.narc
@@ -298,12 +349,12 @@ MOVE_SEQ_OBJS := $(patsubst $(MOVE_SEQ_DEPENDENCIES_DIR)/%.s,$(MOVE_SEQ_DIR)/0_%
 MOVE_SEQ_OBJS += $(patsubst $(MOVE_SEQ_CUSTOM_DIR)/%.s,$(MOVE_SEQ_DIR)/1_%,$(MOVE_SEQ_CUSTOM_SRCS))
 
 $(MOVE_SEQ_DIR)/0_%:$(MOVE_SEQ_DEPENDENCIES_DIR)/%.s
-	$(AS) -c $< -o $(patsubst $(MOVE_SEQ_DEPENDENCIES_DIR)/%.s,$(MOVE_SEQ_OBJ_DIR)/0_%.o,$<)
+	$(AS) $(ASFLAGS) -c $< -o $(patsubst $(MOVE_SEQ_DEPENDENCIES_DIR)/%.s,$(MOVE_SEQ_OBJ_DIR)/0_%.o,$<)
 	$(LD) -T $(C_SUBDIR)/linker.ld -o $(patsubst $(MOVE_SEQ_DEPENDENCIES_DIR)/%.s,$(MOVE_SEQ_OBJ_DIR)/0_%_linked.o,$<) $(patsubst $(MOVE_SEQ_DEPENDENCIES_DIR)/%.s,$(MOVE_SEQ_OBJ_DIR)/0_%.o,$<)
 	$(OBJCOPY) -O binary $(patsubst $(MOVE_SEQ_DEPENDENCIES_DIR)/%.s,$(MOVE_SEQ_OBJ_DIR)/0_%_linked.o,$<) $@
 
 $(MOVE_SEQ_DIR)/1_%:$(MOVE_SEQ_CUSTOM_DIR)/%.s
-	$(AS) -c $< -o $(patsubst $(MOVE_SEQ_CUSTOM_DIR)/%.s,$(MOVE_SEQ_OBJ_DIR)/1_%.o,$<)
+	$(AS) $(ASFLAGS) -c $< -o $(patsubst $(MOVE_SEQ_CUSTOM_DIR)/%.s,$(MOVE_SEQ_OBJ_DIR)/1_%.o,$<)
 	$(LD) -T $(C_SUBDIR)/linker.ld -o $(patsubst $(MOVE_SEQ_CUSTOM_DIR)/%.s,$(MOVE_SEQ_OBJ_DIR)/1_%_linked.o,$<) $(patsubst $(MOVE_SEQ_CUSTOM_DIR)/%.s,$(MOVE_SEQ_OBJ_DIR)/1_%.o,$<)
 	$(OBJCOPY) -O binary $(patsubst $(MOVE_SEQ_CUSTOM_DIR)/%.s,$(MOVE_SEQ_OBJ_DIR)/1_%_linked.o,$<) $@
 
@@ -329,12 +380,12 @@ BATTLE_EFF_OBJS := $(patsubst $(BATTLE_EFF_DEPENDENCIES_DIR)/%.s,$(BATTLE_EFF_DI
 BATTLE_EFF_OBJS += $(patsubst $(BATTLE_EFF_CUSTOM_DIR)/%.s,$(BATTLE_EFF_DIR)/1_%,$(BATTLE_EFF_CUSTOM_SRCS))
 
 $(BATTLE_EFF_DIR)/0_%:$(BATTLE_EFF_DEPENDENCIES_DIR)/%.s
-	$(AS) -c $< -o $(patsubst $(BATTLE_EFF_DEPENDENCIES_DIR)/%.s,$(BATTLE_EFF_OBJ_DIR)/0_%.o,$<)
+	$(AS) $(ASFLAGS) -c $< -o $(patsubst $(BATTLE_EFF_DEPENDENCIES_DIR)/%.s,$(BATTLE_EFF_OBJ_DIR)/0_%.o,$<)
 	$(LD) -T $(C_SUBDIR)/linker.ld -o $(patsubst $(BATTLE_EFF_DEPENDENCIES_DIR)/%.s,$(BATTLE_EFF_OBJ_DIR)/0_%_linked.o,$<) $(patsubst $(BATTLE_EFF_DEPENDENCIES_DIR)/%.s,$(BATTLE_EFF_OBJ_DIR)/0_%.o,$<)
 	$(OBJCOPY) -O binary $(patsubst $(BATTLE_EFF_DEPENDENCIES_DIR)/%.s,$(BATTLE_EFF_OBJ_DIR)/0_%_linked.o,$<) $@
 
 $(BATTLE_EFF_DIR)/1_%:$(BATTLE_EFF_CUSTOM_DIR)/%.s
-	$(AS) -c $< -o $(patsubst $(BATTLE_EFF_CUSTOM_DIR)/%.s,$(BATTLE_EFF_OBJ_DIR)/1_%.o,$<)
+	$(AS) $(ASFLAGS) -c $< -o $(patsubst $(BATTLE_EFF_CUSTOM_DIR)/%.s,$(BATTLE_EFF_OBJ_DIR)/1_%.o,$<)
 	$(LD) -T $(C_SUBDIR)/linker.ld -o $(patsubst $(BATTLE_EFF_CUSTOM_DIR)/%.s,$(BATTLE_EFF_OBJ_DIR)/1_%_linked.o,$<) $(patsubst $(BATTLE_EFF_CUSTOM_DIR)/%.s,$(BATTLE_EFF_OBJ_DIR)/1_%.o,$<)
 	$(OBJCOPY) -O binary $(patsubst $(BATTLE_EFF_CUSTOM_DIR)/%.s,$(BATTLE_EFF_OBJ_DIR)/1_%_linked.o,$<) $@
 
@@ -358,12 +409,12 @@ BATTLE_SUB_OBJS := $(patsubst $(BATTLE_SUB_DEPENDENCIES_DIR)/%.s,$(BATTLE_SUB_DI
 BATTLE_SUB_OBJS += $(patsubst $(BATTLE_SUB_CUSTOM_DIR)/%.s,$(BATTLE_SUB_DIR)/2_%,$(BATTLE_SUB_CUSTOM_SRCS))
 
 $(BATTLE_SUB_DIR)/1_%:$(BATTLE_SUB_DEPENDENCIES_DIR)/%.s
-	$(AS) -c $< -o $(patsubst $(BATTLE_SUB_DEPENDENCIES_DIR)/%.s,$(BATTLE_SUB_OBJ_DIR)/1_%.o,$<)
+	$(AS) $(ASFLAGS) -c $< -o $(patsubst $(BATTLE_SUB_DEPENDENCIES_DIR)/%.s,$(BATTLE_SUB_OBJ_DIR)/1_%.o,$<)
 	$(LD) -T $(C_SUBDIR)/linker.ld -o $(patsubst $(BATTLE_SUB_DEPENDENCIES_DIR)/%.s,$(BATTLE_SUB_OBJ_DIR)/1_%_linked.o,$<) $(patsubst $(BATTLE_SUB_DEPENDENCIES_DIR)/%.s,$(BATTLE_SUB_OBJ_DIR)/1_%.o,$<)
 	$(OBJCOPY) -O binary $(patsubst $(BATTLE_SUB_DEPENDENCIES_DIR)/%.s,$(BATTLE_SUB_OBJ_DIR)/1_%_linked.o,$<) $@
 
 $(BATTLE_SUB_DIR)/2_%:$(BATTLE_SUB_CUSTOM_DIR)/%.s
-	$(AS) -c $< -o $(patsubst $(BATTLE_SUB_CUSTOM_DIR)/%.s,$(BATTLE_SUB_OBJ_DIR)/2_%.o,$<)
+	$(AS) $(ASFLAGS) -c $< -o $(patsubst $(BATTLE_SUB_CUSTOM_DIR)/%.s,$(BATTLE_SUB_OBJ_DIR)/2_%.o,$<)
 	$(LD) -T $(C_SUBDIR)/linker.ld -o $(patsubst $(BATTLE_SUB_CUSTOM_DIR)/%.s,$(BATTLE_SUB_OBJ_DIR)/2_%_linked.o,$<) $(patsubst $(BATTLE_SUB_CUSTOM_DIR)/%.s,$(BATTLE_SUB_OBJ_DIR)/2_%.o,$<)
 	$(OBJCOPY) -O binary $(patsubst $(BATTLE_SUB_CUSTOM_DIR)/%.s,$(BATTLE_SUB_OBJ_DIR)/2_%_linked.o,$<) $@
 
@@ -407,8 +458,8 @@ OVERWORLDS_CUSTOM_SRCS := $(wildcard $(OVERWORLDS_DEPENDENCIES_DIR)/custom/*.png
 OVERWORLDS_CUSTOM_OBJS := $(patsubst $(OVERWORLDS_DEPENDENCIES_DIR)/custom/%.png,$(OVERWORLDS_DIR)/2_%.btx0,$(OVERWORLDS_CUSTOM_SRCS))
 
 # add your own overworld sources here
-ALL_OVERWORLDS_SRCS := $(OVERWORLDS_SRCS) $(OVERWORLDS_CUSTOM_SRCS)
-ALL_OVERWORLDS_OBJS := $(OVERWORLDS_OBJS) $(OVERWORLDS_CUSTOM_OBJS)
+ALL_OVERWORLDS_SRCS += $(OVERWORLDS_SRCS) $(OVERWORLDS_CUSTOM_SRCS)
+ALL_OVERWORLDS_OBJS += $(OVERWORLDS_OBJS) $(OVERWORLDS_CUSTOM_OBJS)
 
 $(OVERWORLDS_DIR)/1_%.btx0:$(OVERWORLDS_DEPENDENCIES_DIR)/%.png $(OVERWORLDS_DEPENDENCIES_DIR)/%.json $(OVERWORLDS_DEPENDENCIES_DIR)/%*.pal
 	$(BTX) $< $@
@@ -419,7 +470,8 @@ $(OVERWORLDS_DIR)/1_%.bin:$(OVERWORLDS_DEPENDENCIES_DIR)/%.bin
 $(OVERWORLDS_DIR)/2_%.btx0:$(OVERWORLDS_DEPENDENCIES_DIR)/custom/%.png $(OVERWORLDS_DEPENDENCIES_DIR)/custom/%.json $(OVERWORLDS_DEPENDENCIES_DIR)/custom/%*.pal
 	$(BTX) $< $@
 
-#$(OVERWORLDS_NARC): $(ALL_OVERWORLDS_SRCS) | overworld_extract $(ALL_OVERWORLDS_OBJS)
+# and then followers are 3_
+
 $(OVERWORLDS_NARC): $(ALL_OVERWORLDS_SRCS) $(ALL_OVERWORLDS_OBJS)
 	$(NARCHIVE) create $@ $(OVERWORLDS_DIR) -nf
 
@@ -449,7 +501,10 @@ BATTLEWEATHERGFX_DEPENDENCIES_DIR := rawdata/weather_icons
 BATTLEGFX_DEPENDENCIES := $(wildcard $(BATTLEGFX_DEPENDENCIES_DIR)/*) $(wildcard $(BATTLEWEATHERGFX_DEPENDENCIES_DIR)/*)
 
 ITEM_STYLE_DEPENDENCIES := $(wildcard $(BATTLEWEATHERGFX_DEPENDENCIES_DIR)/*_hud.png)
-BATTLEGFX_NOITEM_DEPENDENCIES := $(filter-out $(wildcard $(BATTLEGFX_DEPENDENCIES_DIR)/*),$(filter-out $(ITEM_STYLE_DEPENDENCIES),$(BATTLEGFX_DEPENDENCIES)))
+
+# terrain art are only 8bpp pngs and are compressed
+TERRAIN_DEPENDENCIES := $(wildcard $(BATTLEWEATHERGFX_DEPENDENCIES_DIR)/*_terrain.png)
+BATTLEGFX_NOITEM_DEPENDENCIES := $(filter-out $(wildcard $(BATTLEGFX_DEPENDENCIES_DIR)/*),$(filter-out $(ITEM_STYLE_DEPENDENCIES) $(TERRAIN_DEPENDENCIES),$(BATTLEGFX_DEPENDENCIES)))
 
 $(BATTLEGFX_NARC): $(BATTLEGFX_DEPENDENCIES)
 	$(NARCHIVE) extract $(BATTLEGFX_TARGET) -o $(BATTLEGFX_DIR) -nf
@@ -459,7 +514,14 @@ $(BATTLEGFX_NARC): $(BATTLEGFX_DEPENDENCIES)
 	cp -r $(BATTLEGFX_DEPENDENCIES_DIR)/. $(BATTLEGFX_DIR)
 	for file in $(ITEM_STYLE_DEPENDENCIES); do $(GFX) $$file $(BATTLEGFX_DIR)/$$(basename $$file .png)-00.NCGR -clobbersize -version101 -bitdepth 4; $(GFX) $$file $(BATTLEGFX_DIR)/$$(basename $$file .png)-01.NCLR -ir -bitdepth 4; done
 	for file in $(BATTLEGFX_NOITEM_DEPENDENCIES); do $(GFX) $$file $(BATTLEGFX_DIR)/$$(basename $$file .png)-00.NCGR; $(GFX) $$file $(BATTLEGFX_DIR)/$$(basename $$file .png)-01.NCLR -bitdepth 8 -nopad -comp 10; done
-	for file in $(BATTLEWEATHERGFX_DEPENDENCIES_DIR)/*_terrain.png; do $(GFX) $(BATTLEGFX_DIR)/$$(basename $$file .png)-00.NCGR $(BATTLEGFX_DIR)/$$(basename $$file .png)-00.NCGR.lz; rm $(BATTLEGFX_DIR)/$$(basename $$file .png)-00.NCGR; done
+
+# pack pngs as 8bpp so it matches source
+	for file in $(TERRAIN_DEPENDENCIES); do \
+		$(GFX) $$file $(BATTLEGFX_DIR)/$$(basename $$file .png)-00.NCGR -bitdepth 8; \
+		$(GFX) $$file $(BATTLEGFX_DIR)/$$(basename $$file .png)-01.NCLR -bitdepth 8 -nopad -comp 10; \
+		$(GFX) $(BATTLEGFX_DIR)/$$(basename $$file .png)-00.NCGR $(BATTLEGFX_DIR)/$$(basename $$file .png)-00.NCGR.lz; \
+		rm $(BATTLEGFX_DIR)/$$(basename $$file .png)-00.NCGR; \
+	done
 	$(NARCHIVE) create $@ $(BATTLEGFX_DIR) -nf
 
 NARC_FILES += $(BATTLEGFX_NARC)
@@ -484,27 +546,29 @@ NARC_FILES += $(OTHERPOKE_NARC)
 ENCOUNTER_DIR := $(BUILD)/a037
 ENCOUNTER_NARC := $(BUILD_NARC)/encounters.narc
 ENCOUNTER_TARGET := $(FILESYS)/a/0/3/7
-ENCOUNTER_DEPENDENCIES := armips/data/encounters.s
+ENCOUNTER_DEPENDENCIES := data/Encounters.c
+ENCOUNTER_OBJS := $(patsubst data/%.c,$(BUILD)/%.o,$(ENCOUNTER_DEPENDENCIES))
 
 $(ENCOUNTER_NARC): $(ENCOUNTER_DEPENDENCIES)
-	$(ARMIPS) $^
-	$(NARCHIVE) create $@ $(ENCOUNTER_DIR) -nf
+	$(CC) $(CFLAGS) -c $(ENCOUNTER_DEPENDENCIES) -o $(ENCOUNTER_OBJS)
+	$(O2NARC) $(ENCOUNTER_OBJS) $@ -n
 
 NARC_FILES += $(ENCOUNTER_NARC)
 REQUIRED_DIRECTORIES += $(ENCOUNTER_DIR)
 
 
-OVERWORLD_DATA_DIR := $(BUILD)/a141
-OVERWORLD_DATA_NARC := $(BUILD_NARC)/overworld_properties.narc
-OVERWORLD_DATA_TARGET := $(FILESYS)/a/1/4/1
-OVERWORLD_DATA_DEPENDENCIES := armips/data/monoverworlds.s
+SAFARI_ENCOUNTER_DIR := $(BUILD)/a230
+SAFARI_ENCOUNTER_NARC := $(BUILD_NARC)/safari.narc
+SAFARI_ENCOUNTER_TARGET := $(FILESYS)/a/2/3/0
+SAFARI_ENCOUNTER_DEPENDENCIES := data/SafariEncounters.c
+SAFARI_ENCOUNTER_OBJS := $(patsubst data/%.c,$(BUILD)/%.o,$(SAFARI_ENCOUNTER_DEPENDENCIES))
 
-$(OVERWORLD_DATA_NARC):$(OVERWORLD_DATA_DEPENDENCIES)
-	$(ARMIPS) $^
-	$(NARCHIVE) create $@ $(OVERWORLD_DATA_DIR) -nf
+$(SAFARI_ENCOUNTER_NARC): $(SAFARI_ENCOUNTER_DEPENDENCIES)
+	$(CC) $(CFLAGS) -c $(SAFARI_ENCOUNTER_DEPENDENCIES) -o $(SAFARI_ENCOUNTER_OBJS)
+	$(O2NARC) $(SAFARI_ENCOUNTER_OBJS) $@
 
-NARC_FILES += $(OVERWORLD_DATA_NARC)
-REQUIRED_DIRECTORIES += $(OVERWORLD_DATA_DIR)
+NARC_FILES += $(SAFARI_ENCOUNTER_NARC)
+REQUIRED_DIRECTORIES += $(SAFARI_ENCOUNTER_DIR)
 
 
 SDAT_DIR := $(BUILD)/sdat
@@ -619,33 +683,134 @@ NARC_FILES += $(PW_POKEICON_NARC)
 REQUIRED_DIRECTORIES += $(PW_POKEICON_DIR) $(PW_POKEICON_ART_DIR)
 
 
+# field scripts and zone event data are plain GNU as sources
+# they only emit pc-relative references, so linker.ld's nonzero base does not reach the output
+SCRIPT_LD := $(C_SUBDIR)/linker.ld
+SCRIPT_INCLUDES := $(wildcard asm/include/*.inc) $(SCRIPT_LD)
+
 SCR_SEQ_DIR := $(BUILD)/a012
+SCR_SEQ_OBJ_DIR := $(BUILD)/scr_seq
 SCR_SEQ_NARC := $(BUILD_NARC)/scr_seq.narc
 SCR_SEQ_TARGET := $(FILESYS)/a/0/1/2
-SCR_SEQ_DEPENDENCIES_DIR := armips/scr_seq
-SCR_SEQ_DEPENDENCIES := $(SCR_SEQ_DEPENDENCIES_DIR)/*
+SCR_SEQ_DEPENDENCIES_DIR := data/scr_seq
+SCR_SEQ_DEPS := $(SCRIPT_INCLUDES) $(wildcard $(SCR_SEQ_DEPENDENCIES_DIR)/*.inc)
 
-$(SCR_SEQ_NARC): $(SCR_SEQ_DEPENDENCIES)
+# the five digit scripts are hg-engine's own common and trainer scripts and are always built
+# keep in sync with ENGINE_MANAGED_SCRIPTS in tools/source/dumptools/dump_event_scripts.py
+SCR_SEQ_ENGINE_SRCS := $(sort $(wildcard $(SCR_SEQ_DEPENDENCIES_DIR)/scr_seq_[0-9][0-9][0-9][0-9][0-9]_*.s))
+
+# the four digit scripts are the vanilla dump, only built when BUILD_DUMPED_SCR_SEQ is enabled
+SCR_SEQ_VANILLA_SRCS := $(filter-out $(SCR_SEQ_ENGINE_SRCS),$(sort $(wildcard $(SCR_SEQ_DEPENDENCIES_DIR)/*.s)))
+
+ifeq ($(BUILD_DUMPED_SCR_SEQ),1)
+SCR_SEQ_SRCS := $(SCR_SEQ_ENGINE_SRCS) $(SCR_SEQ_VANILLA_SRCS)
+else
+SCR_SEQ_SRCS := $(SCR_SEQ_ENGINE_SRCS)
+endif
+
+# scr_seq_0168_R01.s -> 2_168, scr_seq_00003_commonscript.s -> 2_003
+SCR_SEQ_MEMBERS := $(shell printf '%s\n' $(notdir $(SCR_SEQ_SRCS)) | \
+	sed -E 's/^scr_seq_0*([0-9]+).*/\1/' | awk 'NF { printf "2_%03d ", $$0 }')
+SCR_SEQ_OBJS := $(addprefix $(SCR_SEQ_OBJ_DIR)/,$(SCR_SEQ_MEMBERS))
+
+# one rule per script so that a single edited script only reassembles itself, and so that -j works
+define SCR_SEQ_RULE
+$(SCR_SEQ_OBJ_DIR)/$(2): $(1) $$(SCR_SEQ_DEPS) | $(SCR_SEQ_OBJ_DIR)
+	$$(AS) $$(ASFLAGS) -I. -c $(1) -o $(SCR_SEQ_OBJ_DIR)/$(2).o
+	$$(LD) -T $$(SCRIPT_LD) -o $(SCR_SEQ_OBJ_DIR)/$(2).elf $(SCR_SEQ_OBJ_DIR)/$(2).o
+	$$(OBJCOPY) -O binary $(SCR_SEQ_OBJ_DIR)/$(2).elf $$@
+endef
+$(foreach i,$(shell seq 1 $(words $(SCR_SEQ_SRCS))),\
+	$(eval $(call SCR_SEQ_RULE,$(word $(i),$(SCR_SEQ_SRCS)),$(word $(i),$(SCR_SEQ_MEMBERS)))))
+
+# only the members that were built replace what the rom already has, so every script left out stays as rom.nds had it
+$(SCR_SEQ_NARC): $(SCR_SEQ_OBJS) | $(SCR_SEQ_DIR)
 	$(NARCHIVE) extract $(SCR_SEQ_TARGET) -o $(SCR_SEQ_DIR) -nf
-	for file in $^; do $(ARMIPS) $$file; done
+	$(if $(SCR_SEQ_OBJS),cp $(SCR_SEQ_OBJS) $(SCR_SEQ_DIR)/)
 	$(NARCHIVE) create $@ $(SCR_SEQ_DIR) -nf
 
 # for convenience, rebuild SCR_SEQ_NARC every build so that DSPRE changes are not overwritten
 .PHONY: $(SCR_SEQ_NARC)
 
+ifneq ($(strip $(SCR_SEQ_OBJS)),)
 NARC_FILES += $(SCR_SEQ_NARC)
+endif
+REQUIRED_DIRECTORIES += $(SCR_SEQ_DIR) $(SCR_SEQ_OBJ_DIR)
 
-HEADBUTT_DIR := $(BUILD)/headbutttrees
+
+ZONE_EVENT_DIR := $(BUILD)/a032
+ZONE_EVENT_OBJ_DIR := $(BUILD)/zone_event
+ZONE_EVENT_NARC := $(BUILD_NARC)/zone_event.narc
+ZONE_EVENT_TARGET := $(FILESYS)/a/0/3/2
+ZONE_EVENT_DEPENDENCIES_DIR := data/eventdata/zone_event
+ZONE_EVENT_TEMPL := $(ZONE_EVENT_DEPENDENCIES_DIR).json.txt
+
+ifeq ($(BUILD_DUMPED_EVENTDATA),1)
+ZONE_EVENT_JSONS := $(sort $(wildcard $(ZONE_EVENT_DEPENDENCIES_DIR)/*.json))
+
+ZONE_EVENT_DEPS := $(SCRIPT_INCLUDES) $(wildcard $(SCR_SEQ_DEPENDENCIES_DIR)/*.inc) $(ZONE_EVENT_TEMPL)
+
+# the json is already named after its NARC member: 006_R01.json -> 2_006
+ZONE_EVENT_MEMBERS := $(foreach json,$(ZONE_EVENT_JSONS),2_$(firstword $(subst _, ,$(basename $(notdir $(json))))))
+ZONE_EVENT_OBJS := $(addprefix $(ZONE_EVENT_OBJ_DIR)/,$(ZONE_EVENT_MEMBERS))
+
+# jsonproc renders each map's event data to an asm source, which then assembles like a script
+define ZONE_EVENT_RULE
+$(ZONE_EVENT_OBJ_DIR)/$(2): $(1) $$(ZONE_EVENT_DEPS) $$(JSONPROC) | $(ZONE_EVENT_OBJ_DIR)
+	$$(JSONPROC) $(1) $$(ZONE_EVENT_TEMPL) $(ZONE_EVENT_OBJ_DIR)/$(2).s
+	$$(AS) $$(ASFLAGS) -I. -c $(ZONE_EVENT_OBJ_DIR)/$(2).s -o $(ZONE_EVENT_OBJ_DIR)/$(2).o
+	$$(LD) -T $$(SCRIPT_LD) -o $(ZONE_EVENT_OBJ_DIR)/$(2).elf $(ZONE_EVENT_OBJ_DIR)/$(2).o
+	$$(OBJCOPY) -O binary $(ZONE_EVENT_OBJ_DIR)/$(2).elf $$@
+endef
+$(foreach i,$(shell seq 1 $(words $(ZONE_EVENT_JSONS))),\
+	$(eval $(call ZONE_EVENT_RULE,$(word $(i),$(ZONE_EVENT_JSONS)),$(word $(i),$(ZONE_EVENT_MEMBERS)))))
+
+# like the scripts, the built maps are laid over the rom's own zone event data rather than replacing the narc wholesale
+$(ZONE_EVENT_NARC): $(ZONE_EVENT_OBJS) | $(ZONE_EVENT_DIR)
+	$(NARCHIVE) extract $(ZONE_EVENT_TARGET) -o $(ZONE_EVENT_DIR) -nf
+	$(if $(ZONE_EVENT_OBJS),cp $(ZONE_EVENT_OBJS) $(ZONE_EVENT_DIR)/)
+	$(NARCHIVE) create $@ $(ZONE_EVENT_DIR) -nf
+
+# for convenience, rebuild ZONE_EVENT_NARC every build so that DSPRE changes are not overwritten
+.PHONY: $(ZONE_EVENT_NARC)
+
+ifneq ($(strip $(ZONE_EVENT_OBJS)),)
+ifeq ($(strip $(wildcard $(SCR_SEQ_DEPENDENCIES_DIR)/include/event_*.inc)),)
+$(error BUILD_DUMPED_EVENTDATA is enabled, but the script labels the maps reference are not in $(SCR_SEQ_DEPENDENCIES_DIR)/include/event_*.inc$(n)Either restore them or turn the toggle back off in $(CONFIG_H))
+endif
+NARC_FILES += $(ZONE_EVENT_NARC)
+endif
+REQUIRED_DIRECTORIES += $(ZONE_EVENT_DIR) $(ZONE_EVENT_OBJ_DIR)
+
+endif
+# BUILD_DUMPED_EVENTDATA
+
+$(SCR_SEQ_DIR) $(SCR_SEQ_OBJ_DIR) $(ZONE_EVENT_DIR) $(ZONE_EVENT_OBJ_DIR):
+	@mkdir -p $@
+
+
 HEADBUTT_NARC := $(BUILD_NARC)/headbutt.narc
 HEADBUTT_TARGET := $(FILESYS)/a/2/5/2
-HEADBUTT_DEPENDENCIES := armips/data/headbutt.s
+HEADBUTT_DEPENDENCIES := data/Headbutt.c
+HEADBUTT_OBJS := $(patsubst data/%.c,build/%.o,$(HEADBUTT_DEPENDENCIES))
 
 $(HEADBUTT_NARC): $(HEADBUTT_DEPENDENCIES)
-	$(ARMIPS) $^
-	$(NARCHIVE) create $@ $(HEADBUTT_DIR) -nf
+	$(CC) $(CFLAGS) -c $(HEADBUTT_DEPENDENCIES) -o $(HEADBUTT_OBJS)
+	$(O2NARC) $(HEADBUTT_OBJS) $@ -n
 
 NARC_FILES += $(HEADBUTT_NARC)
-REQUIRED_DIRECTORIES += $(HEADBUTT_DIR)
+
+
+OVERWORLD_DATA_NARC := $(BUILD_NARC)/overworld_properties.narc
+OVERWORLD_DATA_TARGET := $(FILESYS)/a/1/4/1
+OVERWORLD_DATA_DEPENDENCIES := data/FollowerProperties.c
+OVERWORLD_DATA_OBJS :=  $(patsubst data/%.c,build/%.o,$(OVERWORLD_DATA_DEPENDENCIES))
+
+$(OVERWORLD_DATA_NARC):$(OVERWORLD_DATA_DEPENDENCIES)
+	$(CC) $(CFLAGS) -c $(OVERWORLD_DATA_DEPENDENCIES) -o $(OVERWORLD_DATA_OBJS)
+	$(O2NARC) $(OVERWORLD_DATA_OBJS) $@ -n
+
+NARC_FILES += $(OVERWORLD_DATA_NARC)
 
 
 TRAINER_GFX_DIR := $(BUILD)/trainer_gfx
@@ -680,15 +845,62 @@ $(TRAINER_GFX_DIR)/8_%-04.NCGR:$(TRAINER_GFX_DEPENDENCIES_DIR)/%_enc.png
 $(TRAINER_GFX_NARC): $(TRAINER_GFX_DEPENDENCIES) $(TRAINER_GFX_OBJS)
 	$(NARCHIVE) create $@ $(TRAINER_GFX_DIR) -nf
 
-clean_trgfx:
-	rm -rf $(TRAINER_GFX_DIR) $(TRAINER_GFX_NARC)
-
 NARC_FILES += $(TRAINER_GFX_NARC)
 REQUIRED_DIRECTORIES += $(TRAINER_GFX_DIR)
 
 
-$(MSGDATA_NARC): $(MSGDATA_DEPENDENCIES) $(MSGDATA_COMPILETIME_DEPENDENCIES)
+TRAINER_GFX_BACK_DIR := $(BUILD)/trainer_back_gfx
+TRAINER_GFX_BACK_NARC := $(BUILD_NARC)/trainer_back_gfx.narc
+TRAINER_GFX_BACK_TARGET := $(FILESYS)/a/0/0/6
+TRAINER_GFX_BACK_DEPENDENCIES_DIR := data/graphics/trainer_back_gfx
+TRAINER_GFX_BACK_DEPENDENCIES := $(TRAINER_GFX_BACK_DEPENDENCIES_DIR)/*
+
+TRAINER_GFX_BACK_PICS := $(wildcard $(TRAINER_GFX_BACK_DEPENDENCIES_DIR)/*_enc.png)
+TRAINER_GFX_BACK_NCGR := $(patsubst $(TRAINER_GFX_BACK_DEPENDENCIES_DIR)/%_enc.png,$(TRAINER_GFX_BACK_DIR)/6_%-00.NCGR,$(TRAINER_GFX_BACK_PICS))
+TRAINER_GFX_BACK_PALS := $(patsubst $(TRAINER_GFX_BACK_DEPENDENCIES_DIR)/%_enc.png,$(TRAINER_GFX_BACK_DIR)/6_%-01.NCLR,$(TRAINER_GFX_BACK_PICS))
+TRAINER_GFX_BACK_NCER := $(patsubst $(TRAINER_GFX_BACK_DEPENDENCIES_DIR)/%_enc.png,$(TRAINER_GFX_BACK_DIR)/6_%-02.NCER,$(TRAINER_GFX_BACK_PICS))
+TRAINER_GFX_BACK_NANR := $(patsubst $(TRAINER_GFX_BACK_DEPENDENCIES_DIR)/%_enc.png,$(TRAINER_GFX_BACK_DIR)/6_%-03.NANR,$(TRAINER_GFX_BACK_PICS))
+TRAINER_GFX_BACK_NCBR := $(patsubst $(TRAINER_GFX_BACK_DEPENDENCIES_DIR)/%_enc.png,$(TRAINER_GFX_BACK_DIR)/6_%-04.NCGR,$(TRAINER_GFX_BACK_PICS))
+TRAINER_GFX_BACK_OBJS := $(TRAINER_GFX_BACK_NCGR) $(TRAINER_GFX_BACK_PALS) $(TRAINER_GFX_BACK_NCER) $(TRAINER_GFX_BACK_NANR) $(TRAINER_GFX_BACK_NCBR)
+
+$(TRAINER_GFX_BACK_DIR)/6_%-00.NCGR:$(TRAINER_GFX_BACK_DEPENDENCIES_DIR)/%.png
+	$(GFX) $< $@ -clobbersize -version101 -bitdepth 4 -vram -mappingtype 64
+
+$(TRAINER_GFX_BACK_DIR)/6_%-01.NCLR:$(TRAINER_GFX_BACK_DEPENDENCIES_DIR)/%.png
+	$(GFX) $< $@ -ir -bitdepth 4
+
+$(TRAINER_GFX_BACK_DIR)/6_%-02.NCER:$(TRAINER_GFX_BACK_DEPENDENCIES_DIR)/%_cell.json
+	$(GFX) $< $@
+
+$(TRAINER_GFX_BACK_DIR)/6_%-03.NANR:$(TRAINER_GFX_BACK_DEPENDENCIES_DIR)/%_anim.json
+	$(GFX) $< $@
+
+$(TRAINER_GFX_BACK_DIR)/6_%-04.NCGR:$(TRAINER_GFX_BACK_DEPENDENCIES_DIR)/%_enc.png
+	$(GFX) $< $@ -bitdepth 4 -scanned -mwidth 20
+
+$(TRAINER_GFX_BACK_NARC): $(TRAINER_GFX_BACK_DEPENDENCIES) $(TRAINER_GFX_BACK_OBJS)
+	$(NARCHIVE) create $@ $(TRAINER_GFX_BACK_DIR) -nf
+
+NARC_FILES += $(TRAINER_GFX_BACK_NARC)
+REQUIRED_DIRECTORIES += $(TRAINER_GFX_BACK_DIR)
+
+
+clean_trgfx:
+	rm -rf $(TRAINER_GFX_DIR) $(TRAINER_GFX_NARC) $(TRAINER_GFX_BACK_DIR) $(TRAINER_GFX_BACK_NARC)
+
+
+# only the archives that were built replace what the rom already has, so every archive left out stays as rom.nds had it
+# if no keys.csv, fall back to msgenc's own key as before
+$(MSGDATA_NARC): $(MSGDATA_DEPENDENCIES) $(MSGDATA_COMPILETIME_DEPENDENCIES) $(wildcard $(MSGDATA_KEYS))
 	$(NARCHIVE) extract $(MSGDATA_TARGET) -o $(MSGDATA_DIR) -nf
 	for file in $(MSGDATA_DEPENDENCIES); do $(PYTHON) tools/source/dumptools/validate_text_archive.py $(CHARMAP) $$file || exit 1; done
-	for file in $^; do $(MSGENC) -e -c $(CHARMAP) $$file $(MSGDATA_DIR)/7_$$(basename $$file .txt); done
+	for file in $(MSGDATA_DEPENDENCIES) $(MSGDATA_COMPILETIME_DEPENDENCIES); do \
+		archive=$$(basename $$file .txt); \
+		key=$$(sed -n "s/^$$archive,//p" $(MSGDATA_KEYS) 2>/dev/null); \
+		$(MSGENC) -e -c $(CHARMAP) $${key:+-k $$key} $$file $(MSGDATA_DIR)/7_$$archive; \
+	done
 	$(NARCHIVE) create $@ $(MSGDATA_DIR) -nf
+
+# rebuild every build so edits other tools make to base/root are not overwritten by a stale copy
+.PHONY: $(BATTLEHUD_NARC) $(MOVEPARTICLES_NARC) $(OPENDEMO_NARC) $(BAGGFX_NARC) $(DEXGFX_NARC) $(BATTLEGFX_NARC)
+.PHONY: $(OTHERPOKE_NARC) $(FONT_NARC) $(TEXTBOX_NARC) $(BALL_SPA_NARC) $(MSGDATA_NARC)

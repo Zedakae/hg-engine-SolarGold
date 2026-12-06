@@ -1,23 +1,34 @@
-#include "../../include/types.h"
-#include "../../include/bag.h"
-#include "../../include/battle.h"
-#include "../../include/config.h"
-#include "../../include/debug.h"
-#include "../../include/constants/file.h"
-#include "../../include/message.h"
-#include "../../include/pokemon.h"
-#include "../../include/rtc.h"
-#include "../../include/save.h"
-#include "../../include/script.h"
-#include "../../include/constants/ability.h"
-#include "../../include/constants/file.h"
-#include "../../include/constants/game.h"
-#include "../../include/constants/hold_item_effects.h"
-#include "../../include/constants/item.h"
-#include "../../include/constants/moves.h"
-#include "../../include/constants/species.h"
-#include "../../include/constants/weather_numbers.h"
-#include "../../include/constants/generated/learnsets.h"
+#include "config.h"
+#include "debug.h"
+#include "types.h"
+
+#include "constants/file.h"
+#include "message.h"
+#include "pokemon.h"
+#include "rtc.h"
+#include "save.h"
+#include "script.h"
+#include "repel.h"
+#include "map_events_internal.h"
+#include "constants/ability.h"
+#include "constants/file.h"
+#include "constants/game.h"
+#include "constants/generated/learnsets.h"
+#include "constants/hold_item_effects.h"
+#include "constants/item.h"
+#include "constants/moves.h"
+#include "constants/species.h"
+#include "constants/weather_numbers.h"
+
+#include "bag.h"
+#include "battle.h"
+#include "message.h"
+#include "pokemon.h"
+#include "rtc.h"
+#include "save.h"
+#include "script.h"
+
+void SetupAndStartTotemBattle(TaskManager *taskManager, u16 species, u8 level, u32 *winFlag, BOOL shiny);
 
 /**
  *  @brief script command to give an egg adapted to set the hidden ability
@@ -39,8 +50,7 @@ BOOL ScrCmd_GiveEgg(SCRIPTCONTEXT *ctx)
 
     struct Party *party = SaveData_GetPlayerPartyPtr(fsys->savedata);
     u8 partyCount = party->count;
-    if (partyCount < 6)
-    {
+    if (partyCount < 6) {
         struct PartyPokemon *pokemon = AllocMonZeroed(11);
         ZeroMonData(pokemon);
         int val = sub_02017FE4(1, offset);
@@ -67,19 +77,71 @@ BOOL ScrCmd_GiveEgg(SCRIPTCONTEXT *ctx)
 }
 
 /**
- *  @brief script command to give the togepi egg
+ *  @brief script command to give a random egg from a predefined pool
  *
  *  @param ctx script context structure
  *  @return FALSE
  */
-BOOL ScrCmd_GiveTogepiEgg(SCRIPTCONTEXT *ctx) {
+BOOL ScrCmd_GiveTogepiEgg(SCRIPTCONTEXT *ctx)
+{
     s32 i;
     u8 pp;
     u16 moveData;
-    struct PartyPokemon *togepi;
+    struct PartyPokemon *egg;
     void *profile;
     struct Party *party;
     FieldSystem *fsys = ctx->fsys;
+    u16 selectedSpecies;
+    u16 selectedMove;
+
+    // Define the pool of possible egg Pok�mon (baby forms from Gen 1-9)
+    const u16 eggPool[] = {
+        SPECIES_PICHU,      // Gen 2
+        SPECIES_CLEFFA,     // Gen 2
+        SPECIES_IGGLYBUFF,  // Gen 2
+        SPECIES_SUNKERN,    // Gen 2
+        SPECIES_TYROGUE,    // Gen 2
+        SPECIES_SMOOCHUM,   // Gen 2
+        SPECIES_ELEKID,     // Gen 2
+        SPECIES_MAGBY,      // Gen 2
+        SPECIES_AZURILL,    // Gen 3
+        SPECIES_TAROUNTULA, // Gen 9
+        SPECIES_BUDEW,      // Gen 4
+        SPECIES_CHINGLING,  // Gen 4
+        SPECIES_BONSLY,     // Gen 4
+        SPECIES_MIME_JR,    // Gen 4
+        SPECIES_HAPPINY,    // Gen 4
+        SPECIES_MUNCHLAX,   // Gen 4
+        SPECIES_RIOLU,      // Gen 4
+        SPECIES_MANTYKE,    // Gen 4
+        SPECIES_TOXEL,      // Gen 8
+        SPECIES_SMOLIV      // Gen 9
+    };
+    const u8 poolSize = sizeof(eggPool) / sizeof(eggPool[0]);
+
+    // Define special moves for each Pok�mon (optional - can be MOVE_NONE for no special move)
+    const u16 specialMoves[] = {
+        MOVE_FAKE_OUT,         // Pichu
+        MOVE_ENCORE,           // Cleffa
+        MOVE_WISH,             // Igglybuff
+        MOVE_MORNING_SUN,      // Sunkern
+        MOVE_MACH_PUNCH,       // Tyrogue
+        MOVE_FAKE_OUT,         // Smoochum
+        MOVE_CHARGE_BEAM,      // Elekid
+        MOVE_WILL_O_WISP,      // Magby
+        MOVE_AQUA_JET,         // Azurill
+        MOVE_FIRST_IMPRESSION, // Tarountula
+        MOVE_LIFE_DEW,         // Budew
+        MOVE_RECOVER,          // Chingling
+        MOVE_STEALTH_ROCK,     // Bonsly
+        MOVE_FAKE_OUT,         // Mime Jr.
+        MOVE_SEISMIC_TOSS,     // Happiny
+        MOVE_CURSE,            // Munchlax
+        MOVE_BULLET_PUNCH,     // Riolu
+        MOVE_MIRROR_COAT,      // Mantyke
+        MOVE_ENCORE,           // Toxel
+        MOVE_STRENGTH_SAP      // Smoliv
+    };
 
     profile = Sav2_PlayerData_GetProfileAddr(fsys->savedata);
     party = SaveData_GetPlayerPartyPtr(fsys->savedata);
@@ -88,50 +150,64 @@ BOOL ScrCmd_GiveTogepiEgg(SCRIPTCONTEXT *ctx) {
         return FALSE;
     }
 
-    togepi = AllocMonZeroed(11);
-    ZeroMonData(togepi);
+    // Generate egg first with random personality
+    egg = AllocMonZeroed(11);
+    ZeroMonData(egg);
 
-    SetEggStats(togepi, SPECIES_TOGEPI, 1, profile, 3, sub_02017FE4(1, 13));
+    // Use a temporary species to generate personality, then we'll pick the real one
+    SetEggStats(egg, SPECIES_PICHU, 1, profile, 3, sub_02017FE4(1, 13));
 
-    //SetMonData(togepi, MON_DATA_FORM, &form); // add form capability
+    // Now use the personality value to pick our species
+    u32 personality = GetMonData(egg, MON_DATA_PERSONALITY, 0);
+    u8 randomIndex = personality % poolSize;
+    selectedSpecies = eggPool[randomIndex];
+    selectedMove = specialMoves[randomIndex];
+
+    // Re-set the egg with the actual species we want
+    SetEggStats(egg, selectedSpecies, 1, profile, 3, sub_02017FE4(1, 13));
+
+    //SetMonData(egg, MON_DATA_FORM, &form); // add form capability
 
     //ClearMonMoves(pokemon);
     //InitBoxMonMoveset(&pokemon->box);
 
-    for (i = 0; i < 4; i++) {
-        if (!GetMonData(togepi, MON_DATA_MOVE1 + i, 0)) {
-            break;
+    // Only add special move if one is defined
+    if (selectedMove != MOVE_NONE) {
+        for (i = 0; i < 4; i++) {
+            if (!GetMonData(egg, MON_DATA_MOVE1 + i, 0)) {
+                break;
+            }
         }
+
+        if (i == 4) {
+            i = 3;
+        }
+
+        moveData = selectedMove;
+        SetMonData(egg, MON_DATA_MOVE1 + i, &moveData);
+
+        pp = GetMonData(egg, MON_DATA_MOVE1MAXPP + i, 0);
+        SetMonData(egg, MON_DATA_MOVE1PP + i, &pp);
     }
-
-    if (i == 4) {
-        i = 3;
-    }
-
-    moveData = MOVE_EXTRASENSORY; // add extrasensory to the togepi
-    SetMonData(togepi, MON_DATA_MOVE1 + i, &moveData);
-
-    pp = GetMonData(togepi, MON_DATA_MOVE1MAXPP + i, 0);
-    SetMonData(togepi, MON_DATA_MOVE1PP + i, &pp);
 
     if (CheckScriptFlag(HIDDEN_ABILITIES_FLAG) == 1) // add HA capability
     {
-        SET_MON_HIDDEN_ABILITY_BIT(togepi)
-        ResetPartyPokemonAbility(togepi);
+        SET_MON_HIDDEN_ABILITY_BIT(egg)
+        ResetPartyPokemonAbility(egg);
         ClearScriptFlag(HIDDEN_ABILITIES_FLAG);
     }
 
+    PokeParty_Add(party, egg);
 
-    PokeParty_Add(party, togepi);
+    sys_FreeMemoryEz(egg);
 
-    sys_FreeMemoryEz(togepi);
-
-    SaveMisc_SetTogepiPersonalityGender(Sav2_Misc_get(fsys->savedata), GetMonData(togepi, MON_DATA_PERSONALITY, 0), GetMonData(togepi, MON_DATA_GENDER, 0));
+    SaveMisc_SetTogepiPersonalityGender(Sav2_Misc_get(fsys->savedata), GetMonData(egg, MON_DATA_PERSONALITY, 0), GetMonData(egg, MON_DATA_GENDER, 0));
 
     return FALSE;
 }
 
-BOOL ScrCmd_DaycareSanitizeMon(SCRIPTCONTEXT *ctx) {
+BOOL ScrCmd_DaycareSanitizeMon(SCRIPTCONTEXT *ctx)
+{
     struct PartyPokemon *partyMon;
 
     FieldSystem *fieldSystem = ctx->fsys;
@@ -162,15 +238,15 @@ BOOL ScrCmd_DaycareSanitizeMon(SCRIPTCONTEXT *ctx) {
     if (form > 0) {
         u32 species = GetMonData(partyMon, MON_DATA_SPECIES, NULL);
         switch (species) {
-            case SPECIES_GIRATINA:
-                PokeParaGiratinaFormChange(partyMon);
-                break;
-            case SPECIES_ROTOM:
-                Mon_UpdateRotomForm(partyMon, 0, 0);
-                break;
-            case SPECIES_SHAYMIN:
-                Mon_UpdateShayminForm(partyMon, 0);
-                break;
+        case SPECIES_GIRATINA:
+            PokeParaGiratinaFormChange(partyMon);
+            break;
+        case SPECIES_ROTOM:
+            Mon_UpdateRotomForm(partyMon, 0, 0);
+            break;
+        case SPECIES_SHAYMIN:
+            Mon_UpdateShayminForm(partyMon, 0);
+            break;
         }
     }
 
@@ -314,4 +390,157 @@ BOOL ScrCmd_DaycareSanitizeMon(SCRIPTCONTEXT *ctx) {
         }
     }
     return FALSE;
+}
+
+/**
+ *  @brief clear overworld request flags
+ *
+ *  @param req OVERWORLD_REQUEST_FLAGS structure to clear
+ */
+void LONG_CALL ClearOverworldRequestFlags(OVERWORLD_REQUEST_FLAGS* req)
+{
+ req->TalkCheck = 0;
+ req->StepCheck = 0;
+ req->MenuOpen = 0;
+ req->unk0_0018 = 0;
+ req->CnvButton = 0;
+ req->MatCheck = 0;
+ req->PushCheck = 0;
+ req->MoveCheck = 0;
+ req->FloatCheck = 0;
+ req->DebugMenu = 0;
+ req->DebugBattle = 0;
+ req->DebugHook = 0;
+ req->DebugKeyPush = 0;
+
+    req->OpenPCCheck  = 0; // new:  check if pc should be opened   
+    req->OpenQOLMenu = 0; // new:  check if pc should be opened
+
+    req->Site = 0xFF;
+    req->PushSite = 0xFF;
+}
+
+/**
+ *  @brief set new overworld request flags depending on buttons pressed
+ *
+ *  @param req OVERWORLD_REQUEST_FLAGS structure to set flags in
+ *  @param trg buttons that are pressed on this frame
+ */
+void LONG_CALL SetOverworldRequestFlags(OVERWORLD_REQUEST_FLAGS* req, u16 trg)
+{
+    if (trg & PAD_BUTTON_L) {
+        req->OpenQOLMenu = TRUE;  // ← CHANGED: Use OpenQOLMenu instead of OpenPCCheck
+    }
+}
+
+void LONG_CALL CheckOverworldRequestFlags(OVERWORLD_REQUEST_FLAGS* req, FieldSystem* fsys)
+{
+    if (req->OpenPCCheck) {
+        SetScriptFlag(0x18F);
+        EventSet_Script(fsys, 2010, NULL);
+    }
+    
+    if (req->OpenQOLMenu) {
+        // Check if QoL menu has been unlocked via flag 2580
+        if (CheckScriptFlag(2580)) {
+            req->OpenQOLMenu = FALSE;
+            EventSet_Script(fsys, 2085, NULL);
+        } else {
+            req->OpenQOLMenu = FALSE;
+        }
+    }
+}
+
+BOOL ScrCmd_WildBattle(SCRIPTCONTEXT *ctx) {
+    u32 *winFlag = FieldSysGetAttrAddr(ctx->fsys, 24); // SCRIPTENV_BATTLE_WIN_FLAG = 24
+    u16 species = ScriptGetVar(ctx);
+    u16 level = ScriptGetVar(ctx);
+    u8 shiny = ScriptReadByte(ctx);
+    // Set this var to 1 in DSPRE just prior to starting a forced wild battle to turn it into a Totem battle.
+    if (GetScriptVar(0x800B)) {
+        SetupAndStartTotemBattle(ctx->taskman, species, level, winFlag, shiny);
+    } else {
+        SetupAndStartWildBattle(ctx->taskman, species, level, winFlag, TRUE, shiny);
+    }
+    return TRUE;
+}
+
+void SetupAndStartTotemBattle(TaskManager *taskManager, u16 species, u8 level, u32 *winFlag, BOOL shiny)
+{
+    FieldSystem *fieldSystem = taskManager->fieldSystem;
+    struct BattleSetup *setup = BattleSetup_New(HEAPID_WORLD, BATTLE_TYPE_TOTEM);
+    BattleSetup_InitFromFieldSystem(setup, fieldSystem);
+    ov02_02247F30(fieldSystem, species, level, shiny, setup);
+
+    // Uncomment this line if you want to manually adjust specific elements according to Totem Species.
+    // struct PartyPokemon *totem = Party_GetMonByIndex(setup->party[BATTLER_ENEMY], 0);
+
+    switch (species) {
+        // You can use the case below as a template:
+        /*case SPECIES_GYARADOS:
+            // Ability:
+            u16 data_1 = ABILITY_MOXIE;
+            SetMonData(totem, MON_DATA_ABILITY, &data_1);
+
+            // Item:
+            data_1 = ITEM_WACAN_BERRY;
+            SetMonData(totem, MON_DATA_HELD_ITEM, &data_1);
+
+            // Move slot 1:
+            data_1 = MOVE_AQUA_TAIL;
+            SetMonData(totem, MON_DATA_MOVE1, &data_1);
+            data_1 = GetMoveMaxPP(data_1, 0);
+            SetMonData(totem, MON_DATA_MOVE1PP, &data_1);
+            data_1 = 0;
+            SetMonData(totem, MON_DATA_MOVE1PPUP, &data_1);
+
+            // Move slot 2:
+            data_1 = MOVE_ICE_FANG;
+            SetMonData(totem, MON_DATA_MOVE2, &data_1);
+            data_1 = GetMoveMaxPP(data_1, 0);
+            SetMonData(totem, MON_DATA_MOVE2PP, &data_1);
+            data_1 = 0;
+            SetMonData(totem, MON_DATA_MOVE2PPUP, &data_1);
+
+            // Move slot 3:
+            data_1 = MOVE_CRUNCH;
+            SetMonData(totem, MON_DATA_MOVE3, &data_1);
+            data_1 = GetMoveMaxPP(data_1, 0);
+            SetMonData(totem, MON_DATA_MOVE3PP, &data_1);
+            data_1 = 0;
+            SetMonData(totem, MON_DATA_MOVE3PPUP, &data_1);
+
+            // Move slot 4:
+            data_1 = MOVE_DRAGON_DANCE;
+            SetMonData(totem, MON_DATA_MOVE4, &data_1);
+            data_1 = GetMoveMaxPP(data_1, 0);
+            SetMonData(totem, MON_DATA_MOVE4PP, &data_1);
+            data_1 = 0;
+            SetMonData(totem, MON_DATA_MOVE4PPUP, &data_1);
+            break;
+
+            // IVs:
+            data_1 = 20;
+            SetMonData(totem, MON_DATA_HP_IV, &data_1);
+            SetMonData(totem, MON_DATA_ATK_IV, &data_1);
+            SetMonData(totem, MON_DATA_DEF_IV, &data_1);
+            SetMonData(totem, MON_DATA_SPEED_IV, &data_1);
+            SetMonData(totem, MON_DATA_SPATK_IV, &data_1);
+            SetMonData(totem, MON_DATA_SPDEF_IV, &data_1);
+
+            // Nature:
+            data_1 = NATURE_ADAMANT;
+            u32 pid_1 = GetMonData(totem, MON_DATA_PERSONALITY, NULL);
+            u8 currentNature_1 = pid_1 % 25;
+            pid_1 = pid_1 + data_1 - currentNature_1;
+            SetMonData(totem, MON_DATA_PERSONALITY, &pid_1);
+            break;*/
+
+    default:
+        break;
+    }
+
+    GameStats_Inc(Save_GameStats_Get(fieldSystem->savedata), GAME_STAT_WILD_ENCOUNTERS);
+
+    CallTask_StartEncounter(taskManager, setup, BattleSetup_GetWildTransitionEffect(setup), BattleSetup_GetWildBattleMusic(setup), winFlag);
 }

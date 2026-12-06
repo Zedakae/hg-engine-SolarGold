@@ -43,25 +43,17 @@ endif
 ifeq ($(shell echo $$DEVKITARM),)
 ifeq ($(MSYS2), 0)
 PREFIX = /mingw64/bin/arm-none-eabi-
-AS = $(PREFIX)as
-CC = $(PREFIX)gcc
-LD = $(PREFIX)ld
-OBJCOPY = $(PREFIX)objcopy
 else
 PREFIX = arm-none-eabi-
-AS = $(PREFIX)as
-CC = $(PREFIX)gcc
-LD = $(PREFIX)ld
-OBJCOPY = $(PREFIX)objcopy
 endif
 else
 # support legacy devkitpro instructions
-PREFIX = bin/arm-none-eabi-
-AS = $(DEVKITARM)/$(PREFIX)as
-CC = $(DEVKITARM)/$(PREFIX)gcc
-LD = $(DEVKITARM)/$(PREFIX)ld
-OBJCOPY = $(DEVKITARM)/$(PREFIX)objcopy
+PREFIX = $(DEVKITARM)/bin/arm-none-eabi-
 endif
+AS = $(PREFIX)gcc -x assembler-with-cpp
+CC = $(PREFIX)gcc
+LD = $(PREFIX)ld
+OBJCOPY = $(PREFIX)objcopy
 PYTHON_NO_VENV = python3
 VENV = .venv
 PYTHON_VENV_VERSION := $(shell $(PYTHON_NO_VENV) -m ensurepip 2>&1 | grep -i -q 'No module named'; echo $$?)
@@ -93,7 +85,11 @@ venv: $(VENV_ACTIVATE)
 # divorce this python3 from venv so that it works
 $(VENV_ACTIVATE):
 	$(PYTHON_NO_VENV) -m venv $(VENV)
+ifeq ($(MSYS2), 0)
+	$(PYTHON) -m pip install ndspy==4.1.0 PyYAML
+else
 	$(PYTHON) -m pip install -r $(REQUIREMENTS)
+endif
 
 endif
 
@@ -101,24 +97,34 @@ endif
 ADPCMXQ := tools/adpcm-xq
 ARMIPS := tools/armips
 BLZ := tools/blz
-BTX := $(PYTHON) tools/overworld-btx.py
+BTX := tools/btx
 ENCODEPWIMG := tools/ENCODE_IMG
 GFX := tools/nitrogfx
 MSGENC := tools/msgenc
+MOVEDATAGEN := tools/movedatagen
+POKEDEXDATAGEN := tools/pokedexdatagen
+SPECIESDATAGEN := tools/speciesdatagen
+TRAINERDATAGEN := tools/trainerdatagen
 NARCHIVE := $(PYTHON) tools/narcpy.py
 NDSTOOL := tools/ndstool
+DSROM := tools/dsrom
+# recursive (=) assignment: $(BASE)/$(FILESYS) are not defined until the Output section below
+DSROM_BRIDGE = $(PYTHON) scripts/dsrom_bridge.py --dsrom-bin $(DSROM) --dsrom-dir $(BASE)_dsrom --base $(BASE) --filesys $(FILESYS)
 NTRWAVTOOL := $(PYTHON) tools/ntrWavTool.py
 O2NARC := tools/o2narc
 SDATTOOL := $(PYTHON) tools/SDATTool.py
+JSONPROC := tools/jsonproc
+
+ROM_TOOL ?= $(DSROM)
 
 # Compiler/Assembler/Linker settings
 LDFLAGS = rom.ld -T $(C_SUBDIR)/linker.ld
-ASFLAGS = -mthumb
-CFLAGS = -mthumb -mno-thumb-interwork -mcpu=arm7tdmi -mtune=arm7tdmi -mno-long-calls -march=armv4t -Wall -Wextra -Wno-builtin-declaration-mismatch -Wno-sequence-point -Wno-address-of-packed-member -Os -fira-loop-pressure -fipa-pta
+ASFLAGS =  -I"$(shell pwd)/asm/include" -I"$(shell pwd)/include" -mthumb -mcpu=arm946e-s -mtune=arm946e-s
+CFLAGS =  -I"$(shell pwd)/include" -mthumb -mno-thumb-interwork -mcpu=arm946e-s -mtune=arm946e-s -mno-long-calls -Wall -Wextra -Wno-builtin-declaration-mismatch -Wno-sequence-point -Wno-address-of-packed-member -Os -fira-loop-pressure -fipa-pta
 ARMIPS_FLAGS = -equ DEBUG_BATTLE_SCENARIOS 0
 
 ifeq ($(AUTO_TEST),Y)
-    CFLAGS += -DDEBUG_BATTLE_SCENARIOS -DDEBUG_AUTO_CONTINUE_GAME
+    CFLAGS += -DDEBUG_BATTLE_SCENARIOS -DDEBUG_AUTO_CONTINUE_GAME -Werror
     ARMIPS_FLAGS = -equ DEBUG_BATTLE_SCENARIOS 1
 endif
 
@@ -147,6 +153,13 @@ OBJS     := $(C_OBJS) $(ASM_OBJS)
 
 REQUIRED_DIRECTORIES += $(BASE) $(BUILD) $(BUILD_NARC)
 
+####################### Config Toggles #######################
+CONFIG_H := $(INCLUDE_SUBDIR)/config.h
+config_enabled = $(shell grep -E -c '^[[:space:]]*\#define[[:space:]]+$(1)[[:space:]]*$$' $(CONFIG_H))
+
+BUILD_DUMPED_EVENTDATA := $(call config_enabled,BUILD_DUMPED_EVENTDATA)
+BUILD_DUMPED_SCR_SEQ := $(call config_enabled,BUILD_DUMPED_SCR_SEQ)
+IMPLEMENT_TRANSPARENT_TEXTBOXES := $(call config_enabled,IMPLEMENT_TRANSPARENT_TEXTBOXES)
 
 ## includes
 include data/graphics/pokegra.mk
@@ -155,11 +168,12 @@ include data/itemdata/itemdata.mk
 include data/codetables.mk
 include narcs.mk
 include overlays.mk
+include dump.mk
 
 ####################### Build Tools #######################
 MSGENC_SOURCES := $(wildcard tools/source/msgenc/*.cpp) $(wildcard tools/source/msgenc/*.h)
 $(MSGENC): tools/source/msgenc/*
-	cd tools/source/msgenc ; $(MAKE)
+	cd tools/source/msgenc ; $(MAKE) clean; $(MAKE)
 	mv tools/source/msgenc/msgenc tools/msgenc
 
 TOOLS += $(MSGENC)
@@ -177,7 +191,26 @@ ifeq (,$(wildcard $(NDSTOOL)))
 	rm -r -f tools/source/ndstool
 endif
 
+ifeq ($(ROM_TOOL),$(DSROM))
+TOOLS += $(DSROM)
+else
 TOOLS += $(NDSTOOL)
+endif
+
+$(DSROM):
+ifeq (,$(wildcard $(DSROM)))
+	rm -r -f tools/source/ds-rom
+	cd tools/source ; git clone https://github.com/AetiasHax/ds-rom.git
+	cd tools/source/ds-rom ; git checkout 3bfef542191764df2afa39254bbf18f68c621d22
+	cd tools/source/ds-rom ; cargo build --release -p ds-rom-cli
+	@# workaround for cargo build with spaces in the project path
+ifeq (,$(CARGO_TARGET_DIR))
+	cp tools/source/ds-rom/target/release/dsrom $(DSROM)
+else
+	cp $(CARGO_TARGET_DIR)/release/dsrom $(DSROM)
+endif
+	rm -r -f tools/source/ds-rom
+endif
 
 $(ARMIPS):
 ifeq (,$(wildcard $(ARMIPS)))
@@ -215,25 +248,57 @@ TOOLS += tools/ntrWavTool.py
 
 NITROGFX_SOURCES := $(wildcard tools/source/nitrogfx/*.c) $(wildcard tools/source/nitrogfx/*.h)
 $(GFX): $(NITROGFX_SOURCES)
-	cd tools/source/nitrogfx ; $(MAKE)
+	cd tools/source/nitrogfx ; $(MAKE) clean; $(MAKE)
 	mv tools/source/nitrogfx/nitrogfx $(GFX)
 
 TOOLS += $(GFX)
 
+$(MOVEDATAGEN): $(wildcard tools/source/movedatagen/*.c) data/Moves.c include/move_data.h include/config.h
+	cd tools/source/movedatagen ; $(MAKE) clean; $(MAKE)
+
+TOOLS += $(MOVEDATAGEN)
+
+$(POKEDEXDATAGEN): $(wildcard tools/source/pokedexdatagen/*.c) data/PokedexSort.c data/PokedexArea.c data/RegionalDex.c include/pokedex_archive_data.h include/constants/pokedex.h include/constants/species.h
+	cd tools/source/pokedexdatagen ; $(MAKE) clean; $(MAKE)
+
+TOOLS += $(POKEDEXDATAGEN)
+
+$(SPECIESDATAGEN): $(wildcard tools/source/speciesdatagen/*.c) data/Species.c include/species_data.h include/config.h
+	cd tools/source/speciesdatagen ; $(MAKE) clean; $(MAKE)
+
+TOOLS += $(SPECIESDATAGEN)
+
+$(TRAINERDATAGEN): $(wildcard tools/source/trainerdatagen/*.c) data/Trainers.c include/trainer_data.h include/constants/trainerclass.h include/constants/pokemon.h
+	cd tools/source/trainerdatagen ; $(MAKE) clean; $(MAKE)
+
+TOOLS += $(TRAINERDATAGEN)
+
 $(O2NARC): $(wildcard tools/source/o2narc/*.cpp) $(wildcard tools/source/o2narc/*.h)
-	cd tools/source/o2narc ; $(MAKE)
+	cd tools/source/o2narc ; $(MAKE) clean; $(MAKE)
 	mv tools/source/o2narc/o2narc $(O2NARC)
 
 TOOLS += $(O2NARC)
 
+$(JSONPROC): $(wildcard tools/source/jsonproc/*.cpp) $(wildcard tools/source/jsonproc/*.h) $(wildcard tools/source/jsonproc/*.hpp) $(wildcard tools/source/jsonproc/nlohmann/*.hpp)
+	cd tools/source/jsonproc ; $(MAKE) clean; $(MAKE)
+	mv tools/source/jsonproc/jsonproc $(JSONPROC)
+
+TOOLS += $(JSONPROC)
+
 $(ENCODEPWIMG):
-	cd tools/source/DECODEIMG ; $(MAKE)
+	cd tools/source/DECODEIMG ; $(MAKE) clean; $(MAKE)
 	mv tools/source/DECODEIMG/ENCODE_IMG $(ENCODEPWIMG)
 
 TOOLS += $(ENCODEPWIMG)
 
+$(BTX):
+	cd tools/source/btx ; $(MAKE) clean; $(MAKE)
+	mv tools/source/btx/btx $(BTX)
+
+TOOLS += $(BTX)
+
 ####################### Build #######################
-$(BUILD)/rom_gen.ld:$(LINK) $(OUTPUT) rom.ld $(VENV_ACTIVATE)
+$(BUILD)/rom_gen.ld:$(LINK) $(OUTPUT) rom.ld
 	cp rom.ld $(BUILD)/rom_gen.ld
 	$(PYTHON) scripts/generate_ld.py $(BUILD)/rom_gen.ld $(LINK)
 
@@ -247,6 +312,8 @@ define SRC_OBJ_INC_DEFINE
 $1: $2 $(LEARNSETS_HEADER) $(BATTLETESTS_HEADER) | $(dir $1)
 	$(CC) -MMD -MF $(basename $1).d $(CFLAGS) -c $2 -o $1
 	@#printf "\t$(CC) $(CFLAGS) -c $2 -o $1" >> $(basename $1).d
+
+-include $(basename $1).d
 endef
 
 ifneq (1,$(NOSCAN))
@@ -270,11 +337,19 @@ $(OUTPUT):$(LINK)
 	$(OBJCOPY) -O binary $< $@
 
 # only reextract from the rom if the romname is newer than the extracted arm9.bin
-$(BASE)/arm9.bin: $(ROMNAME) $(NDSTOOL)
+ifeq ($(ROM_TOOL),$(DSROM))
+$(BASE)/arm9.bin: $(ROMNAME) $(DSROM) $(VENV_ACTIVATE) scripts/dsrom_bridge.py
+	rm -rf $(BASE) $(BASE)_dsrom
+	@mkdir -p $(REQUIRED_DIRECTORIES)
+	$(DSROM_BRIDGE) extract --rom $(ROMNAME)
+	$(NARCHIVE) extract $(FILESYS)/a/0/2/8 -o $(BUILD)/a028/ -nf
+else
+$(BASE)/arm9.bin: $(ROMNAME) $(NDSTOOL) $(VENV_ACTIVATE)
 	rm -rf $(BASE)
 	@mkdir -p $(REQUIRED_DIRECTORIES)
 	$(NDSTOOL) -x $(ROMNAME) -9 $(BASE)/arm9.bin -7 $(BASE)/arm7.bin -y9 $(BASE)/overarm9.bin -y7 $(BASE)/overarm7.bin -d $(FILESYS) -y $(BASE)/overlay -t $(BASE)/banner.bin -h $(BASE)/header.bin
 	$(NARCHIVE) extract $(FILESYS)/a/0/2/8 -o $(BUILD)/a028/ -nf
+endif
 
 all: $(OUTPUT) $(OVERLAY_OUTPUTS) $(TOOLS) $(BASE)/arm9.bin
 	@# find and delete macOS and windows files
@@ -285,7 +360,11 @@ all: $(OUTPUT) $(OVERLAY_OUTPUTS) $(TOOLS) $(BASE)/arm9.bin
 	$(ARMIPS) armips/global.s $(ARMIPS_FLAGS)
 	$(NARCHIVE) create $(FILESYS)/a/0/2/8 $(BUILD)/a028/ -nf
 	@echo "Making ROM..."
+ifeq ($(ROM_TOOL),$(DSROM))
+	$(DSROM_BRIDGE) pack --rom $(BUILDROM)
+else
 	$(NDSTOOL) -c $(BUILDROM) -9 $(BASE)/arm9.bin -7 $(BASE)/arm7.bin -y9 $(BASE)/overarm9.bin -y7 $(BASE)/overarm7.bin -d $(FILESYS) -y $(BASE)/overlay -t $(BASE)/banner.bin -h $(BASE)/header.bin
+endif
 	@echo "Done.  See output $(BUILDROM)."
 
 
@@ -301,7 +380,7 @@ restore_build: | restore all
 
 ####################### Clean #######################
 clean:
-	rm -rf $(BUILD) $(BASE) $(BUILD)/rom_gen.ld $(BUILD)/rom_gen_battle.ld
+	rm -rf $(BUILD) $(BASE) $(BASE)_dsrom $(BUILD)/rom_gen.ld $(BUILD)/rom_gen_battle.ld
 	rm -rf $(shell find . -type d -name "generated")
 	@echo "Build artifacts removed."
 
@@ -316,10 +395,15 @@ clean_code:
 	rm -f $(ALL_CODE_OBJS) $(LINKED_OUTPUTS) $(OUTPUT) $(OVERLAY_OUTPUTS) $(BUILD)/rom_gen.ld $(BUILD)/rom_gen_battle.ld
 
 ####################### Final ROM Build #######################
-CODE_ADDON_ARTIFACTS := $(wildcard $(BUILD)/a028/9_*) $(wildcard $(BUILD)/a028/8_1*) $(wildcard build/$(BUILD)/8_2*) $(BUILD)/a028/8_07 $(BUILD)/a028/8_08 $(BUILD)/a028/8_09
+CODE_ADDON_ARTIFACTS := $(wildcard $(BUILD)/a028/9_*) $(wildcard $(BUILD)/a028/8_1*) $(wildcard $(BUILD)/a028/8_2*) $(BUILD)/a028/8_07 $(BUILD)/a028/8_08 $(BUILD)/a028/8_09
 CODE_ADDON_ARTIFACTS := $(filter-out $(BUILD)/a028/8_1 $(BUILD)/a028/8_2 $(BUILD)/a028/8_3 $(BUILD)/a028/8_4 $(BUILD)/a028/8_5 $(BUILD)/a028/8_6, $(CODE_ADDON_ARTIFACTS))
 
 move_narc: $(NARC_FILES)
+ifneq ($(strip $(ZONE_EVENT_OBJS)),)
+	@echo "zone events:"
+	cp $(ZONE_EVENT_NARC) $(ZONE_EVENT_TARGET)
+endif
+
 	@echo "battle hud layout:"
 	cp $(BATTLEHUD_NARC) $(BATTLEHUD_TARGET)
 
@@ -339,7 +423,7 @@ move_narc: $(NARC_FILES)
 	@echo "opening demo files:"
 	cp $(OPENDEMO_NARC) $(OPENDEMO_TARGET)
 
-	@echo "mon data properties:"
+	@echo "mon personal data:"
 	cp $(MONDATA_NARC) $(MONDATA_TARGET)
 
 	@echo "sprite offsets:"
@@ -402,11 +486,13 @@ move_narc: $(NARC_FILES)
 	cp $(OTHERPOKE_NARC) $(OTHERPOKE_TARGET)
 
 	@echo "pokemon icons:"
-	$(ARMIPS) armips/data/iconpalettetable.s
 	cp $(ICONGFX_NARC) $(ICONGFX_TARGET)
 
 	@echo "wild encounters:"
 	cp $(ENCOUNTER_NARC) $(ENCOUNTER_TARGET)
+
+	@echo "safari zone encounters:"
+	cp $(SAFARI_ENCOUNTER_NARC) $(SAFARI_ENCOUNTER_TARGET)
 
 	@echo "pokemon overworlds:"
 	cp $(OVERWORLDS_NARC) $(OVERWORLDS_TARGET)
@@ -429,20 +515,27 @@ move_narc: $(NARC_FILES)
 	@echo "pokewalker icons:"
 	cp $(PW_POKEICON_NARC) $(PW_POKEICON_TARGET)
 
+ifneq ($(IMPLEMENT_TRANSPARENT_TEXTBOXES),0)
 	@echo "font:"
-	if [ $$(grep -i -c "//#define IMPLEMENT_TRANSPARENT_TEXTBOXES" $(INCLUDE_SUBDIR)/config.h) -eq 0 ]; then cp $(FONT_NARC) $(FONT_TARGET); fi
+	cp $(FONT_NARC) $(FONT_TARGET)
 
 	@echo "textbox:"
-	if [ $$(grep -i -c "//#define IMPLEMENT_TRANSPARENT_TEXTBOXES" $(INCLUDE_SUBDIR)/config.h) -eq 0 ]; then cp $(TEXTBOX_NARC) $(TEXTBOX_TARGET); fi
+	cp $(TEXTBOX_NARC) $(TEXTBOX_TARGET)
+endif
 
+ifneq ($(strip $(SCR_SEQ_OBJS)),)
 	@echo "scripts:"
 	cp $(SCR_SEQ_NARC) $(SCR_SEQ_TARGET)
+endif
 
 	@echo "headbutt trees:"
 	cp $(HEADBUTT_NARC) $(HEADBUTT_TARGET)
 
 	@echo "trainer gfx:"
 	cp $(TRAINER_GFX_NARC) $(TRAINER_GFX_TARGET)
+
+	@echo "trainer back gfx:"
+	cp $(TRAINER_GFX_BACK_NARC) $(TRAINER_GFX_BACK_TARGET)
 
 	@echo "levelup learnset:"
 	cp $(LEVELUPLEARNSET_NARC) $(LEVELUPLEARNSET_TARGET)
@@ -453,7 +546,7 @@ move_narc: $(NARC_FILES)
 
 
 	@echo "baby mons:"
-	$(ARMIPS) armips/data/babymons.s
+	cp $(BABYMONS_BIN) $(BABYMONS_TARGET)
 
 	@if test -s build/a028/8_00; then \
 		rm -rf build/a028/8_0 build/a028/8_1 build/a028/8_2 build/a028/8_3 build/a028/8_4 build/a028/8_5 build/a028/8_6 build/a028/8_7 build/a028/8_8 build/a028/8_9; \
@@ -469,11 +562,11 @@ move_narc: $(NARC_FILES)
 	@echo "base experience table:"
 	cp $(BASE_EXPERIENCE_TABLE_BIN) $(BASE_EXPERIENCE_TABLE_TARGET)
 
-	@echo "mon overworld data:"
-	$(ARMIPS) $(OVERWORLD_DATA_DEPENDENCIES)
+	@echo "icon palette table:"
+	cp $(ICON_PALETTE_TABLE_BIN) $(ICON_PALETTE_TABLE_TARGET)
 
-	@echo "species to ow gfx table:"
-	cp $(SPECIES_TO_OW_GFX_BIN) $(SPECIES_TO_OW_GFX_TARGET)
+	@echo "species to ow female table:"
+	cp $(SPECIES_TO_OW_FEMALE_BIN) $(SPECIES_TO_OW_FEMALE_TARGET)
 
 	@echo "form data table:"
 	cp $(POKEFORMDATATBL_BIN) $(POKEFORMDATATBL_TARGET)
@@ -493,40 +586,17 @@ move_narc: $(NARC_FILES)
 	@echo "battle tests:"
 	cp $(BATTLETESTS_BIN) $(BATTLETESTS_TARGET)
 
+	@echo "background gfx ids:"
+	cp $(BACKGROUND_GFX_IDS_BIN) $(BACKGROUND_GFX_IDS_TARGET)
 
-DUMP_SCRIPT_LOCATION := tools/source/dumptools
-# the goal here is to extract the required narcs to the proper folders for the dump scripts to work.
-# learnsets are covered by script migration
-dumprom: $(VENV_ACTIVATE) $(TOOLS)
-	$(MAKE) clean
-	chmod +x $(DUMP_SCRIPT_LOCATION)/*.sh
+	@echo "hidden item params:"
+	cp $(HIDDEN_ITEM_PARAMS_BIN) $(HIDDEN_ITEM_PARAMS_TARGET)
 
-	./$(DUMP_SCRIPT_LOCATION)/dumprom.sh
-	mkdir -p $(BUILD) $(BUILD_NARC) $(BUILD)/a028/
-# dump human overworlds
-	#./$(DUMP_SCRIPT_LOCATION)/dump_human_overworlds.sh
-# dump everything covered by this script
-	$(NARCHIVE) extract $(FILESYS)/a/0/2/8 -o $(BUILD)/a028/ -nf
-# mondata:  needed by migrate_learnsets.py
-	cp $(MONDATA_TARGET) $(BUILD_NARC)/mondata
-	$(NARCHIVE) extract $(BUILD_NARC)/mondata -o $(MONDATA_DIR)
-	rm $(BUILD_NARC)/mondata
-# learnsets:  needed by migrate_learnsets.py
-	cp $(LEVELUPLEARNSET_TARGET) $(BUILD_NARC)/learnset
-	$(NARCHIVE) extract $(BUILD_NARC)/learnset -o $(LEVELUPLEARNSET_DIR)
-# kowaza:  needed by migrate_learnsets.py
-	cp $(EGGLEARNSET_TARGET) $(BUILD_NARC)/kowaza
-	$(NARCHIVE) extract $(BUILD_NARC)/kowaza -o $(BUILD)/kowaza
-	$(PYTHON) tools/source/dumptools/migrate_learnsets.py
-	rm -rf $(BUILD)
+	@echo "ability flag params:"
+	cp $(ABILITY_FLAG_PARAMS_BIN) $(ABILITY_FLAG_PARAMS_TARGET)
 
-# dump mondata, encounters, evos, moves, trainers
-	$(NARCHIVE) extract $(MSGDATA_TARGET) -o $(MSGDATA_DIR) -nf
-	$(MSGENC) -d -c $(CHARMAP) $(MSGDATA_DIR)/7_729 $(BUILD)/trainernames.txt
-	$(PYTHON) tools/source/dumptools/dump_narcs.py $(ROMNAME)
-
-	@echo "Done.  See output in dumped_armips/, learnsets are already in data/learnsets/learnsets.json."
-
+	@echo "machine moves:"
+	cp $(MACHINE_MOVES_PARAMS_BIN) $(MACHINE_MOVES_PARAMS_TARGET)
 
 update_machine_moves: $(VENV_ACTIVATE)
 	$(PYTHON) scripts/update_machine_moves.py --descriptions --sprites
@@ -538,3 +608,5 @@ update_machine_moves: $(VENV_ACTIVATE)
 
 ####################### Debug #######################
 print-% : ; $(info $* is a $(flavor $*) variable set to [$($*)]) @true
+
+contents-% : ; $(info $($*)) @true
