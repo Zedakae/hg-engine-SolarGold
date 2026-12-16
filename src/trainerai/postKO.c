@@ -1,0 +1,346 @@
+#include "../../include/battle.h"
+#include "../../include/config.h"
+#include "../../include/constants/ability.h"
+#include "../../include/constants/file.h"
+#include "../../include/constants/hold_item_effects.h"
+#include "../../include/constants/item.h"
+#include "../../include/constants/move_effects.h"
+#include "../../include/constants/moves.h"
+#include "../../include/constants/species.h"
+#include "../../include/custom/custom_ai.h"
+#include "../../include/debug.h"
+#include "../../include/overlay.h"
+#include "../../include/pokemon.h"
+#include "../../include/q412.h"
+#include "../../include/types.h"
+
+
+u32 calcPlayerAsDefender(struct BattleSystem *bsys, struct BattleStruct *ctx, struct PartyPokemon *mon, int defender, int attacker, struct AI_sDamageCalc *attackerMon, struct AI_sDamageCalc *defenderMon, u32 monDealsRolledDamage[6], u32 partySlot, u8 *canOneShot)
+{
+    *canOneShot = FALSE;
+    u32 monHighestDamageMoveno = 0;
+
+    for (u8 j = 0; j < CLIENT_MAX; ++j) {
+        struct AI_damage damages = { 0 };
+        u32 moveno = GetMonData(mon, MON_DATA_MOVE1 + j, NULL);
+        u8 pp = GetMonData(mon, MON_DATA_MOVE1PP + j, NULL);
+        if (moveno != MOVE_NONE && pp) {
+            struct BattleMove attackerMove = ctx->moveTbl[moveno];
+
+            if (attackerMove.split != SPLIT_STATUS && attackerMove.power) {
+                damages.damageRoll = BattleAI_CalcDamage(bsys, ctx, moveno, attackerMove.power, attacker, defender, &damages, attackerMon, defenderMon);
+                damages.damageRoll = damages.damageRange[15]; // max Damage
+
+                damages.damageRoll = BattleAI_AdjustUnusualMoveDamage(attackerMon, defenderMon, damages.damageRoll, attackerMove.effect, moveno, damages.moveEffectiveness);
+                for (int u = 0; u < 16; u++) {
+                    damages.damageRange[u] = BattleAI_AdjustUnusualMoveDamage(attackerMon, defenderMon, damages.damageRange[u], attackerMove.effect, moveno, damages.moveEffectiveness);
+                }
+
+                if (CanAttackerOneShotDefender(damages.damageRoll, attackerMove.split, moveno, attackerMon, defenderMon)) {
+                    *canOneShot = TRUE;
+                }
+
+                if (damages.damageRoll > monDealsRolledDamage[partySlot]) {
+                    monHighestDamageMoveno = moveno;
+                    monDealsRolledDamage[partySlot] = damages.damageRoll;
+                }
+            }
+#ifdef DEBUG_AI_SCORING
+            debug_printf("Dealing with move %d: %3d deals [%4d-%4d], roll %4d > def.HP %d\n", j, moveno, damages.damageRange[0], damages.damageRange[15], damages.damageRoll, defenderMon->hp);
+#endif
+        }
+    }
+
+    return monHighestDamageMoveno;
+}
+
+u32 calcPlayerAsAttacker(struct BattleSystem *bsys, struct BattleStruct *ctx, int defender, int attacker, struct AI_sDamageCalc *attackerMon, struct AI_sDamageCalc *defenderMon, u32 monReceivesDamage[6], u32 partySlot, u8 *canOneShot)
+{
+    *canOneShot = FALSE;
+    u32 monReceivingHighestDamageMoveno = 0;
+
+    for (int k = 0; k < GetBattlerLearnedMoveCount(bsys, ctx, defender); ++k) {
+        struct AI_damage damages = { 0 };
+        u32 defenderMoveno = ctx->battlemon[defender].move[k];
+        struct BattleMove defenderMove = ctx->moveTbl[defenderMoveno];
+
+        if (defenderMoveno != MOVE_NONE
+            && defenderMove.split != SPLIT_STATUS 
+            && defenderMove.power 
+            && IsMoveUsable(ctx, defender, defenderMoveno, ctx->waza_no_old[defender], defenderMove.split, k)) {
+            damages.damageRoll = BattleAI_CalcDamage(bsys, ctx, defenderMoveno, defenderMove.power, defender, attacker, &damages, defenderMon, attackerMon);
+            damages.damageRoll = damages.damageRange[15]; // max Damage
+
+            damages.damageRoll = BattleAI_AdjustUnusualMoveDamage(defenderMon, attackerMon, damages.damageRoll, defenderMove.effect, defenderMoveno, damages.moveEffectiveness);
+            for (int u = 0; u < 16; u++) {
+                damages.damageRange[u] = BattleAI_AdjustUnusualMoveDamage(defenderMon, attackerMon, damages.damageRange[u], defenderMove.effect, defenderMoveno, damages.moveEffectiveness);
+            }
+
+            if (CanAttackerOneShotDefender(damages.damageRoll, defenderMove.split, defenderMoveno, defenderMon, attackerMon)) {
+                *canOneShot = TRUE;
+            }
+
+            if (damages.damageRoll > monReceivesDamage[partySlot]) {
+                monReceivingHighestDamageMoveno = defenderMoveno;
+                monReceivesDamage[partySlot] = damages.damageRoll;
+            }
+        }
+#ifdef DEBUG_AI_SCORING
+        debug_printf("Receiving from move %d: %3d is [%4d-%4d], roll %4d > att.HP %d\n", k, defenderMoveno, damages.damageRange[0], damages.damageRange[15], damages.damageRoll, attackerMon->hp);
+#endif // DEBUG_AI_SCORING
+    }
+
+    return monReceivingHighestDamageMoveno;
+}
+
+s16 getNormalScore(int speedCalc, u8 aiMonCanOneshotPlayer, u8 playerCanOneShotAiMon, u32 partyMonPercentDamageDealt, u32 partyMonPercentDamageReceived)
+{
+    s16 score = 0;
+    if (speedCalc > 0) {
+        if (aiMonCanOneshotPlayer) {
+            score += 5;
+        } else if (partyMonPercentDamageDealt >= partyMonPercentDamageReceived) {
+            score += 3;
+        } else {
+            score += 1;
+        }
+    } else {
+        if (aiMonCanOneshotPlayer && !playerCanOneShotAiMon) {
+            score += 4;
+        } else if (partyMonPercentDamageDealt > partyMonPercentDamageReceived) {
+            score += 2;
+        } else if (playerCanOneShotAiMon) {
+            score -= 1;
+        }
+    }
+    return score;
+}
+
+static BOOL CanPartySlotSwitchIn(struct BattleStruct *ctx, struct PartyPokemon *mon, int partySlot, u8 slot1, u8 slot2)
+{
+    u32 species = GetMonData(mon, MON_DATA_SPECIES_OR_EGG, 0);
+
+    return species != SPECIES_NONE && species != SPECIES_EGG && GetMonData(mon, MON_DATA_HP, 0)
+        && partySlot != ctx->sel_mons_no[slot1]
+        && partySlot != ctx->sel_mons_no[slot2]
+        && partySlot != ctx->aiSwitchedPartySlot[slot1]
+        && partySlot != ctx->aiSwitchedPartySlot[slot2];
+}
+
+int LONG_CALL BattleAI_PostKOSwitchIn_Internal(struct BattleSystem *bsys, int attacker, int *score, BOOL calcWithHighestDamageHit, int *highestDamageHitPrct)
+{
+#ifdef DEBUG_AI_SCORING
+    debug_printf("BattleAI_PostKOSwitchIn_Internal %d\n", attacker);
+#endif // DEBUG_AI_SCORING
+
+    struct BattleStruct *ctx = bsys->sp;
+    int battleType = BattleTypeGet(bsys);
+
+    struct AI_sDamageCalc partyMon = { 0 };
+    struct AI_sDamageCalc defenderMon = { 0 };
+    struct AI_sDamageCalc defenderMonAcross = { 0 };
+
+    u8 calcOpp = TRUE;
+    u8 calcAcross = FALSE;
+
+
+
+    u8 speedCalc = 0;
+    u8 speedCalcAcross = 0;
+    u32 defender = BATTLER_OPPONENT(attacker); // default for singles -- updated in the doubles section
+    u32 defenderAcross = BATTLER_ACROSS(attacker);
+    u8 slot1 = attacker;
+    u8 slot2 = slot1;
+
+    u32 monDealsRolledDamage[6] = { 0 };
+    u32 monDealsRolledDamageAcross[6] = { 0 };
+    u32 monReceivesDamage[6] = { 0 };
+    u32 monReceivesDamageAcross[6] = { 0 };
+    u32 monReceivesHighestDamagePrct[6] = { 0 };
+    u16 switchInScore[6] = { 0 };
+    int partySize = 0;
+    int picked = 6; // in Order
+
+#ifdef DEBUG_AI_SCORING
+    debug_printf("Targeting defender in slot %d(%d) with hp %d\n", defender, ctx->battlemon[defender].species, ctx->battlemon[defender].hp);
+#endif // DEBUG_AI_SCORING
+
+    if (battleType & (BATTLE_TYPE_TAG | BATTLE_TYPE_MULTI | BATTLE_TYPE_DOUBLES)) {
+        calcAcross = TRUE;
+        if (!DoesSideHave2Battlers(bsys, slot1)) { // 2vs2 or 1vs2
+            slot2 = BATTLER_ALLY(attacker);
+        }
+        if (ctx->battlemon[defender].hp == 0 && ctx->battlemon[defenderAcross].hp == 0) {
+#ifdef DEBUG_AI_SCORING
+            debug_printf("No target\n");
+#endif // DEBUG_AI_SCORING
+            partySize = Battle_GetClientPartySize(bsys, attacker);
+            for (int i = 0; i < partySize; i++) {
+                if (CanPartySlotSwitchIn(ctx, Battle_GetClientPartyMon(bsys, attacker, i), i, slot1, slot2)) {
+                    return i;
+                }
+            }
+            return 6;
+        }
+        if (ctx->battlemon[defender].hp == 0)
+        {
+            calcOpp = FALSE;
+        }
+        if (ctx->battlemon[defenderAcross].hp == 0) {
+            calcAcross = FALSE;
+        }
+    } else if (ctx->battlemon[defender].hp == 0) {
+#ifdef DEBUG_AI_SCORING
+        debug_printf("No target\n");
+#endif // DEBUG_AI_SCORING
+        return 6;
+    }
+
+    if (calcOpp) {
+        FillDamageStructFromBattleMon(bsys, ctx, &defenderMon, defender);
+    }
+    if (calcAcross) {
+        FillDamageStructFromBattleMon(bsys, ctx, &defenderMonAcross, defenderAcross);
+    }
+    partySize = Battle_GetClientPartySize(bsys, attacker);
+    for (int i = 0; i < partySize; i++) {
+        struct PartyPokemon *mon = Battle_GetClientPartyMon(bsys, attacker, i);
+        partyMon.species = GetMonData(mon, MON_DATA_SPECIES_OR_EGG, 0);
+#ifdef DEBUG_AI_SCORING
+        debug_printf("\nSlot %d:%d hp:%d,\n", i, partyMon.species, GetMonData(mon, MON_DATA_HP, 0));
+        debug_printf("sel_m1 %d, sel_m2 %d, switchSl1 %d, switchSl1 %d\n", ctx->sel_mons_no[slot1], ctx->sel_mons_no[slot2], ctx->aiSwitchedPartySlot[slot1], ctx->aiSwitchedPartySlot[slot2]);
+#endif
+        if (CanPartySlotSwitchIn(ctx, mon, i, slot1, slot2)) {
+            switchInScore[i] = 100;
+
+            FillDamageStructFromPartyMon(bsys, ctx, &partyMon, mon, attacker, i);
+            if (calcWithHighestDamageHit) {
+                debug_printf("Calcing with switch enabled\n");
+                partyMon.isSwitching = TRUE;
+            }
+
+            u8 aiMonCanOneshotPlayer = FALSE;
+            u8 playerCanOneShotAiMon = FALSE;
+            u8 aiMonCanOneshotPlayerAcross = FALSE;
+            u8 playerCanOneShotAiMonAcross = FALSE;
+
+            if (calcOpp) {
+
+                speedCalc = AI_IsClient2Faster(ctx, &defenderMon, &partyMon);
+#ifdef DEBUG_AI_SCORING
+                debug_printf("Opponent %d : %d > %d \n", speedCalc, partyMon.speed, defenderMon.speed);
+#endif
+                calcPlayerAsDefender(bsys, ctx, mon, defender, attacker, &partyMon, &defenderMon, monDealsRolledDamage, i, &aiMonCanOneshotPlayer);
+                calcPlayerAsAttacker(bsys, ctx, defender, attacker, &partyMon, &defenderMon, monReceivesDamage, i, &playerCanOneShotAiMon);
+            }
+
+
+            if (calcAcross) {
+                speedCalcAcross = AI_IsClient2Faster(ctx, &defenderMonAcross, &partyMon);
+#ifdef DEBUG_AI_SCORING
+                debug_printf("Across %d : %d > %d \n", speedCalcAcross, partyMon.speed, defenderMonAcross.speed);
+#endif
+                calcPlayerAsDefender(bsys, ctx, mon, defenderAcross, attacker, &partyMon, &defenderMonAcross, monDealsRolledDamageAcross, i, &aiMonCanOneshotPlayerAcross);
+                calcPlayerAsAttacker(bsys, ctx, defenderAcross, attacker, &partyMon, &defenderMonAcross, monReceivesDamageAcross, i, &playerCanOneShotAiMonAcross);
+            }
+
+
+
+            u16 partyMonPercentDamageDealt = 1;
+            u16 partyMonPercentDamageReceived = 1;
+            // TODO stealth rocks, spikes, toxic spikes, etc...
+            if (calcOpp) {
+                partyMonPercentDamageDealt = GetCappedDamagePercent(monDealsRolledDamage[i], defenderMon.hp);
+                partyMonPercentDamageReceived = GetCappedDamagePercent(monReceivesDamage[i], partyMon.hp);
+#ifdef DEBUG_AI_SCORING
+                debug_printf("SwitchScore: SpeedCalc %d. Attacker %d deals %dpct to defender %d. Receives %dpct:\n", speedCalc, attacker, (defenderMon.hp > 0 ? (100 * monDealsRolledDamage[i] / defenderMon.hp) : 0), defender, (100 * monReceivesDamage[i] / partyMon.hp));
+#endif
+            }
+
+            u16 partyMonPercentDamageDealtAcross = 1;
+            u16 partyMonPercentDamageReceivedAcross = 1;
+
+             if (calcAcross) {
+                partyMonPercentDamageDealtAcross = GetCappedDamagePercent(monDealsRolledDamageAcross[i], defenderMonAcross.hp);
+                partyMonPercentDamageReceivedAcross = GetCappedDamagePercent(monReceivesDamageAcross[i], partyMon.hp);
+#ifdef DEBUG_AI_SCORING
+                debug_printf("SwitchScore: SpeedCalc %d. Attacker %d deals %dpct to defender %d. Receives %dpct :\n", speedCalcAcross, attacker, (defenderMonAcross.hp > 0 ? (100 * monDealsRolledDamageAcross[i] / defenderMonAcross.hp) : 0), defenderAcross, (100 * monReceivesDamageAcross[i] / partyMon.hp));
+#endif
+            }
+
+
+            if (calcWithHighestDamageHit) {
+                if (partyMonPercentDamageReceived >= 100) {
+                    switchInScore[i] -= 10;
+                } else if (speedCalc == 0 && (2 * partyMonPercentDamageReceived >= 100)) {
+                    switchInScore[i] -= 10;
+                }
+                if (IS_ITEM_MEGA_STONE(partyMon.item)) {
+                    switchInScore[i] -= 10;
+                }
+                if (partyMon.hp == partyMon.maxhp && (partyMon.item == ITEM_FOCUS_SASH || partyMon.ability == ABILITY_STURDY)
+                    && ((calcOpp && monReceivesDamage[i] > 0) || (calcAcross && monReceivesDamageAcross[i] > 0))) {
+                    switchInScore[i] -= 10;
+                }
+                int highestDamageHitLocal = (partyMonPercentDamageReceived > partyMonPercentDamageReceivedAcross) ? partyMonPercentDamageReceived : partyMonPercentDamageReceivedAcross;
+                monReceivesHighestDamagePrct[i] = highestDamageHitLocal;
+
+                if (highestDamageHitLocal <= 25) {
+                    ; // switchInScore[i] += 1;
+                }
+            }
+
+            if (calcOpp) {
+                switchInScore[i] += getNormalScore(speedCalc, aiMonCanOneshotPlayer, playerCanOneShotAiMon, partyMonPercentDamageDealt, partyMonPercentDamageReceived);
+            }
+
+            if (calcAcross) {
+                switchInScore[i] += getNormalScore(speedCalcAcross, aiMonCanOneshotPlayerAcross, playerCanOneShotAiMonAcross, partyMonPercentDamageDealtAcross, partyMonPercentDamageReceivedAcross);
+            }
+
+            if (!calcWithHighestDamageHit)
+            {
+                if (!playerCanOneShotAiMon && (partyMon.species == SPECIES_WYNAUT || partyMon.species == SPECIES_WOBBUFFET)) {
+                    switchInScore[i] += 2;
+                }
+
+                if (speedCalc > 0 || speedCalcAcross > 0) {
+
+                    if (partyMon.species == SPECIES_DITTO) {
+                        switchInScore[i] += 2;
+                    }
+                    if (partyMon.species == SPECIES_ZOROARK) {
+                        u32 roll = BattleRand(bsys) % 4;
+                        if (roll == 2) { // 25%
+                            switchInScore[i] += 1;
+                        } else if (roll == 3) { // 25%
+                            switchInScore[i] += 2;
+                        }
+                    }
+                }
+            }
+#ifdef DEBUG_AI_SCORING
+            debug_printf("%d\n", switchInScore[i]);
+#endif
+            // default += 0;
+        }
+    }
+
+    u16 currentScore = 0;
+    for (int i = 0; i < partySize; i++) {
+        if (switchInScore[i] > currentScore) {
+            picked = i;
+            *score = switchInScore[i];
+            currentScore = switchInScore[i];
+            *highestDamageHitPrct = monReceivesHighestDamagePrct[i];
+        }
+    }
+#ifdef DEBUG_AI_SCORING
+    for (int i = 0; i < partySize; i++) {
+        debug_printf("%i ", switchInScore[i]);
+    }
+    debug_printf("-> picked %i, (%i)\n", picked, *highestDamageHitPrct);
+#endif
+
+    return picked;
+}

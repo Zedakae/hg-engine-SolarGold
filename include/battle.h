@@ -851,6 +851,17 @@ typedef struct SwitchInFlags {
     u8 padding : 4;
 } SwitchInFlags;
 
+enum AI_calcState {
+	Initial = 0,
+    CalcedEnemy_1_and_3,
+};
+
+typedef struct AI_turn_Scoring {
+    u8 targets[4];
+    u8 choice[4];
+    int calcState;
+} AI_turn_Scoring;
+
 #define VANILLA_BATTLE_SCRIPT_PUSH_DEPTH 4
 #define BATTLE_SCRIPT_PUSH_DEPTH         8
 
@@ -1109,6 +1120,8 @@ struct BattleStruct {
     int magicRoomCounter;
 
     int recoilDamage;
+
+    AI_turnScoring aiTurnScoring;
 };
 
 enum {
