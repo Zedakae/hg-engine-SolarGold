@@ -143,6 +143,7 @@ arm9 CreateStarterMon_hook 020960E6 1
 0012 BtlCmd_CheckSubstitute 0224514C 3
 0012 BtlCmd_TrySwapItems 02242A50 3
 0012 BtlCmd_TryWish 02242B58 3
+0012 BtlCmd_TryEncore 02240BB0 3
 0012 BtlCmd_TryFutureSight 02242570 3
 0012 BtlCmd_SetMultiHit 0223EC10 3
 0012 BtlCmd_GenerateEndOfBattleItem 022440A0 3
@@ -171,7 +172,7 @@ arm9 CreateStarterMon_hook 020960E6 1
 
 #trainer data expansion
 arm9 MakeTrainerPokemonParty 08073604 3
-arm9 TT_TrainerTypeSexGet 020735F8 1
+arm9 TrainerClass_GetGenderOrTrainerCount 020735F8 1
 
 #fix money calculation -
 0012 fix_money_calc 0800829E 0
@@ -333,8 +334,8 @@ arm9 GrabCryNumSpeciesForm 02006A0C 2
 #ifdef IMPLEMENT_WILD_DOUBLE_BATTLES
 
 # r0 isn't used, can be burned
-0002 WildEncSingle 02247424 0
-0002 WildWaterEncSingle 022474E0
+0002 FieldSystem_GenerateLandRegularEncounter 02247424 0
+0002 FieldSystem_GenerateSurfingEncounter 022474E0
 # can't modify SetFieldBattleParam since it is used for sweet scent and fishing and such
 #0002 TryTriggerWildDoubleBattle 02248284 0
 0002 TryTriggerWildDoubleBattle 02246E0E 0
@@ -377,8 +378,8 @@ arm9 Summary_Entry_Hook 0208D2C4 1
 
 #endif
 
-
 arm9 CanUseItemOnMonInParty_hook 020902BC 5
+
 #ifdef IMPLEMENT_LEVEL_CAP
 
 0012 ImplementLevelCap_hook 02245A28 3
@@ -531,6 +532,8 @@ arm9 form_evo_hook_2 0207641C 0
 #endif
 
 0012 BattleContext_Main 022486B0 2
+0012 BattleControllerPlayer_SelectionScreenInput 02248848 3
+0012 BattleControllerPlayer_FightInput 0224A9B0 3
 
 arm9 sub_0207B0B0 0207B0B0 2
 arm9 sub_0207AFC4 0207AFC4 1
@@ -605,11 +608,13 @@ arm9 ScrCmd_WildBattle 02043E5C 1
 0010 TestBattle_AISelectMove 0221BEF4 2
 0010 TestBattle_AIPickCommand 022205BC 2
 0012 TestBattle_PostKOSwitchIn 02258800 2
-0012 TestBattle_ShowParty 0223E8A0 2
-0012 TestBattle_WaitMonSelection 0223E978 2
 0012 CheckTrainerMessage 02250D4C 2
 0012 BattleMessage_ExpandPlaceholders 0223CEF4
 #endif
+
+
+0012 BtlCmd_ShowParty 0223E8A0 2
+0012 BtlCmd_WaitMonSelection 0223E978 2
 
 arm9 GetItemAttr_PreloadedItemData 02077DAC 2
 0012 TryUseHeldItem_Vanilla 0225471C 3
@@ -666,6 +671,7 @@ arm9 ScrCmd_CreateRoamer 02045264 1
 
 0012 PlayerTrainerVictoryBGM_hook 0224DA9E 3
 
+0024 BugContest_Judge 02259940
 arm9 FieldSystem_RestoreMapObjectsFromSave 0203B9F4 1
 
 # pc anywhere
