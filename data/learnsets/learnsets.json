@@ -73807,20 +73807,68 @@
   "SPECIES_SIMISAGE": {
     "LevelMoves": [
       {
+        "Level": 0,
+        "Move": "MOVE_DRUM_BEATING"
+      },
+      {
         "Level": 1,
+        "Move": "MOVE_LEECH_SEED"
+      },
+      {
+        "Level": 1,
+        "Move": "MOVE_TACKLE"
+      },
+      {
+        "Level": 1,
+        "Move": "MOVE_WORK_UP"
+      },
+      {
+        "Level": 4,
         "Move": "MOVE_LEER"
       },
       {
-        "Level": 1,
+        "Level": 7,
         "Move": "MOVE_LICK"
       },
       {
-        "Level": 1,
-        "Move": "MOVE_FURY_SWIPES"
+        "Level": 10,
+        "Move": "MOVE_VINE_WHIP"
       },
       {
-        "Level": 1,
-        "Move": "MOVE_SEED_BOMB"
+        "Level": 16,
+        "Move": "MOVE_BULLET_SEED"
+      },
+      {
+        "Level": 19,
+        "Move": "MOVE_BITE"
+      },
+      {
+        "Level": 25,
+        "Move": "MOVE_MAGICAL_LEAF"
+      },
+      {
+        "Level": 28,
+        "Move": "MOVE_HEADBUTT"
+      },
+      {
+        "Level": 32,
+        "Move": "MOVE_LEAF_STORM"
+      },
+      {
+        "Level": 36,
+        "Move": "MOVE_CRUNCH"
+      },
+      {
+        "Level": 40,
+        "Move": "MOVE_TEATIME"
+      },
+      {
+        "Level": 43,
+        "Move": "MOVE_FOCUS_PUNCH"
+      },
+      {
+        "Level": 47,
+        "Move": "MOVE_ENCORE"
       }
     ],
     "MachineMoves": [
@@ -73987,20 +74035,68 @@
   "SPECIES_SIMISEAR": {
     "LevelMoves": [
       {
+        "Level": 0,
+        "Move": "MOVE_FIERY_DANCE"
+      },
+      {
         "Level": 1,
+        "Move": "MOVE_FIRE_SPIN"
+      },
+      {
+        "Level": 1,
+        "Move": "MOVE_TACKLE"
+      },
+      {
+        "Level": 1,
+        "Move": "MOVE_WORK_UP"
+      },
+      {
+        "Level": 4,
         "Move": "MOVE_LEER"
       },
       {
-        "Level": 1,
+        "Level": 7,
         "Move": "MOVE_LICK"
       },
       {
-        "Level": 1,
-        "Move": "MOVE_FURY_SWIPES"
+        "Level": 10,
+        "Move": "MOVE_EMBER"
       },
       {
-        "Level": 1,
-        "Move": "MOVE_FLAME_BURST"
+        "Level": 16,
+        "Move": "MOVE_FLAME_WHEEL"
+      },
+      {
+        "Level": 19,
+        "Move": "MOVE_BITE"
+      },
+      {
+        "Level": 25,
+        "Move": "MOVE_AMNESIA"
+      },
+      {
+        "Level": 28,
+        "Move": "MOVE_HEADBUTT"
+      },
+      {
+        "Level": 32,
+        "Move": "MOVE_FIRE_BLAST"
+      },
+      {
+        "Level": 36,
+        "Move": "MOVE_CRUNCH"
+      },
+      {
+        "Level": 40,
+        "Move": "MOVE_TEATIME"
+      },
+      {
+        "Level": 43,
+        "Move": "MOVE_FOCUS_PUNCH"
+      },
+      {
+        "Level": 47,
+        "Move": "MOVE_ENCORE"
       }
     ],
     "MachineMoves": [
@@ -74170,20 +74266,68 @@
   "SPECIES_SIMIPOUR": {
     "LevelMoves": [
       {
+        "Level": 0,
+        "Move": "MOVE_AQUA_STEP"
+      },
+      {
         "Level": 1,
+        "Move": "MOVE_AQUA_RING"
+      },
+      {
+        "Level": 1,
+        "Move": "MOVE_TACKLE"
+      },
+      {
+        "Level": 1,
+        "Move": "MOVE_WORK_UP"
+      },
+      {
+        "Level": 4,
         "Move": "MOVE_LEER"
       },
       {
-        "Level": 1,
+        "Level": 7,
         "Move": "MOVE_LICK"
       },
       {
-        "Level": 1,
-        "Move": "MOVE_FURY_SWIPES"
+        "Level": 10,
+        "Move": "MOVE_WATER_GUN"
       },
       {
-        "Level": 1,
-        "Move": "MOVE_SCALD"
+        "Level": 16,
+        "Move": "MOVE_BUBBLE_BEAM"
+      },
+      {
+        "Level": 19,
+        "Move": "MOVE_BITE"
+      },
+      {
+        "Level": 25,
+        "Move": "MOVE_TAUNT"
+      },
+      {
+        "Level": 28,
+        "Move": "MOVE_HEADBUTT"
+      },
+      {
+        "Level": 32,
+        "Move": "MOVE_HYDRO_PUMP"
+      },
+      {
+        "Level": 36,
+        "Move": "MOVE_CRUNCH"
+      },
+      {
+        "Level": 40,
+        "Move": "MOVE_TEATIME"
+      },
+      {
+        "Level": 43,
+        "Move": "MOVE_FOCUS_PUNCH"
+      },
+      {
+        "Level": 47,
+        "Move": "MOVE_ENCORE"
       }
     ],
     "MachineMoves": [
@@ -158429,11 +158573,11 @@
     "LevelMoves": [
       {
         "Level": 0,
-        "Move": "MOVE_PETAL_DANCE"
+        "Move": "MOVE_VICTORY_DANCE"
       },
       {
         "Level": 1,
-        "Move": "MOVE_PETAL_DANCE"
+        "Move": "MOVE_VICTORY_DANCE"
       },
       {
         "Level": 1,
